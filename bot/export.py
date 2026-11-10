@@ -32,6 +32,7 @@ def build_summary(conn, mode):
             "start": s["start_balance"], "value": value, "pnl": value - s["start_balance"],
             "price": last["price"] if last else None,
             "in_position": s["coin"] > 0, "entry": s["entry"],
+            "invested": s["entry_usdt"], "stop": s["stop_price"], "target": s["target_price"],
             "trades": t["sells"], "win_rate": (t["wins"] / t["sells"] * 100) if t["sells"] else None,
         })
 
@@ -55,6 +56,12 @@ def build_summary(conn, mode):
            JOIN (SELECT MAX(id) AS id FROM snapshots WHERE mode = ? AND symbol = ?
                  GROUP BY substr(time, 1, 10)) m ON s.id = m.id
            ORDER BY day""", mode, db.TOTAL)
+
+    # Chart ke liye account value ki series (max ~400 points)
+    series = q("SELECT time, value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id", mode, db.TOTAL)
+    if len(series) > 400:
+        step = len(series) / 400
+        series = [series[int(i * step)] for i in range(400)] + [series[-1]]
 
     recent = q("SELECT * FROM trades WHERE mode = ? ORDER BY id DESC LIMIT 30", mode)
     totals = conn.execute(
@@ -88,7 +95,7 @@ def build_summary(conn, mode):
         "halted": mode == "paper" and kill_switch(value, peak),
         "kill_switch_at": MAX_DRAWDOWN * 100 if MAX_DRAWDOWN else None,
         "win_rate": (totals["wins"] / totals["sells"] * 100) if totals["sells"] else None,
-        "today": today_row, "daily": daily, "values": values, "recent": recent,
+        "today": today_row, "daily": daily, "values": values, "series": series, "recent": recent,
     }
 
 

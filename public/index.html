@@ -1,124 +1,282 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ur-Latn">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Trading Bot Dashboard</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
 <style>
+  /* ---------- Tokens: primitives ---------- */
   :root {
-    --bg: #0e1116; --card: #161b22; --line: #262d36; --text: #e6edf3;
-    --muted: #8b949e; --green: #3fb950; --red: #f85149; --accent: #d29922; --blue: #58a6ff;
+    --gray-950: #0e1116; --gray-900: #161b22; --gray-850: #1c2229; --gray-800: #262d36;
+    --gray-600: #484f58; --gray-400: #8b949e; --gray-100: #e6edf3;
+    --green-500: #3fb950; --red-400: #ff7b72; --red-500: #f85149;
+    --amber-500: #d29922; --blue-400: #58a6ff;
+
+    /* ---------- Tokens: semantic roles (components sirf yeh use karte hain) ---------- */
+    --color-bg: var(--gray-950);
+    --color-surface: var(--gray-900);
+    --color-surface-raised: var(--gray-850);
+    --color-border: var(--gray-800);
+    --color-border-strong: var(--gray-600);
+    --color-text: var(--gray-100);
+    --color-text-muted: var(--gray-400);
+    --color-positive: var(--green-500);
+    --color-negative: var(--red-500);
+    --color-negative-on-tint: var(--red-400);
+    --color-highlight: var(--amber-500);
+    --color-info: var(--blue-400);
+    --color-focus: var(--blue-400);
+
+    --radius-sm: 6px; --radius-md: 10px;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+
+    /* Type scale (rem, unitless line-height) */
+    --text-caption: 0.75rem;  /* 12px */
+    --text-ui: 0.875rem;      /* 14px */
+    --text-body: 1rem;        /* 16px */
+    --text-value: 1.5rem;     /* 24px */
+    --text-title: 1.375rem;   /* 22px */
   }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 48px; }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-  h1 { font-size: 20px; margin: 0; }
-  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-  .tabs { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 14px; cursor: pointer; font: inherit; }
-  .tabs button.on { background: var(--line); color: var(--text); }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  .big { font-size: 24px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .small { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .today { border-color: var(--accent); }
-  .pos { color: var(--green); } .neg { color: var(--red); }
-  h2 { font-size: 13px; margin: 26px 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
-       display: flex; justify-content: space-between; align-items: baseline; }
-  h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
-  .chartbox { height: 260px; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; }
-  tr:last-child td { border-bottom: 0; }
-  .scroll { overflow-x: auto; padding: 4px 6px; }
-  .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
-  .tag.BUY, .tag.hold { background: rgba(63,185,80,.15); color: var(--green); }
-  .tag.SELL { background: rgba(248,81,73,.15); color: var(--red); }
-  .tag.bot { background: rgba(88,166,255,.15); color: var(--blue); margin-left: 6px; }
-  .tag.wait { background: var(--line); color: var(--muted); }
-  .coin { font-weight: 600; }
-  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
-  .bar i { display: block; height: 100%; }
-  .empty, td.empty { color: var(--muted); text-align: center !important; padding: 28px; }
-  .note { color: var(--muted); font-size: 12px; margin-top: 28px; }
-  .coincard .top { display: flex; justify-content: space-between; align-items: center; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body {
+    margin: 0; background: var(--color-bg); color: var(--color-text);
+    font: var(--text-ui)/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: var(--space-6) var(--space-4) 48px; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pos { color: var(--color-positive); } .neg { color: var(--color-negative); }
+  .muted { color: var(--color-text-muted); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
+
+  /* ---------- Header ---------- */
+  header { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-6); }
+  h1 { font-size: var(--text-title); line-height: 1.2; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+  .setting { color: var(--color-text-muted); font-size: var(--text-caption); margin-top: var(--space-1); max-width: 62ch; }
+  .health { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2);
+            font-size: var(--text-caption); padding: 2px 10px; border-radius: 99px; border: 1px solid var(--color-border); }
+  .health .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+  .health.ok { color: var(--color-positive); }
+  .health.stale { color: var(--color-highlight); border-color: var(--color-highlight); }
+  .health a { color: inherit; }
+
+  .modes { display: flex; padding: 3px; gap: 3px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+  .modes button {
+    font: inherit; font-weight: 500; color: var(--color-text-muted); background: transparent; border: 0;
+    padding: 6px 14px; min-height: 36px; border-radius: var(--radius-sm); cursor: pointer;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+  .modes button[aria-pressed="true"] { background: var(--color-text); color: var(--color-bg); }
+  @media (hover: hover) { .modes button[aria-pressed="false"]:hover { background: var(--color-surface-raised); color: var(--color-text); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .modes button { transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out; }
+    .modes button:not(:disabled):active { scale: 0.96; }
+  }
+
+  /* ---------- Cards ---------- */
+  .grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; }
+  .card.today { border-color: var(--color-highlight); }
+  .label { color: var(--color-text-muted); font-size: var(--text-caption); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+  .value { font-size: var(--text-value); line-height: 1.2; font-weight: 600; margin-top: var(--space-1); }
+  .sub { color: var(--color-text-muted); font-size: var(--text-caption); margin-top: var(--space-1); }
+
+  .banner { display: none; gap: var(--space-3); align-items: flex-start; border: 1px solid var(--color-negative); background: var(--color-surface);
+            border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
+  .banner.show { display: flex; }
+
+  section { margin-top: var(--space-8); }
+  h2 { font-size: var(--text-ui); line-height: 1.3; margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-2);
+       justify-content: space-between; align-items: baseline; }
+  h2 .meta { font-weight: 400; color: var(--color-text-muted); font-size: var(--text-caption); }
+
+  /* Coin cards */
+  .coins { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+  .coin-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+  .coin-name { font-weight: 600; font-size: var(--text-body); }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-caption); font-weight: 600; padding: 2px 8px;
+         border-radius: 99px; white-space: nowrap; border: 1px solid transparent; }
+  .tag.hold { color: var(--color-positive); background: color-mix(in srgb, var(--color-positive) 12%, transparent); }
+  .tag.wait { color: var(--color-text-muted); border-color: var(--color-border); }
+  .tag.buy { color: var(--color-positive); background: color-mix(in srgb, var(--color-positive) 10%, transparent); }
+  .tag.sell { color: var(--color-negative-on-tint); background: color-mix(in srgb, var(--color-negative) 10%, transparent); }
+  .tag.bot { color: var(--color-info); border-color: color-mix(in srgb, var(--color-info) 45%, transparent); font-weight: 500; }
+
+  .range { margin-top: var(--space-3); }
+  .range-track { position: relative; height: 6px; border-radius: 3px;
+                 background: linear-gradient(90deg, color-mix(in srgb, var(--color-negative) 55%, transparent), var(--color-border) 50%, color-mix(in srgb, var(--color-positive) 55%, transparent)); }
+  .range-entry { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--color-text-muted); }
+  .range-now { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+               background: var(--color-text); border: 2px solid var(--color-surface); }
+  .range-legend { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-2); font-size: var(--text-caption); margin-top: 6px; }
+
+  /* ---------- Tables ---------- */
+  .table-card { padding: 0; overflow: hidden; }
+  .scroller { overflow-x: auto; overscroll-behavior-x: contain;
+    /* Scroll shadow: jab side mein aur content ho to kinara dhundla dikhta hai */
+    background:
+      linear-gradient(90deg, var(--color-surface) 30%, transparent) left / 32px 100% no-repeat local,
+      linear-gradient(270deg, var(--color-surface) 30%, transparent) right / 32px 100% no-repeat local,
+      linear-gradient(90deg, rgb(0 0 0 / 0.6), transparent) left / 16px 100% no-repeat scroll,
+      linear-gradient(270deg, rgb(0 0 0 / 0.6), transparent) right / 16px 100% no-repeat scroll,
+      var(--color-surface);
+  }
+  .scroll-hint { display: none; font-size: var(--text-caption); color: var(--color-text-muted); padding: var(--space-2) var(--space-4) 0; }
+  .table-card.overflowing .scroll-hint { display: block; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: end; padding: 10px var(--space-4); border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: start; }
+  th { color: var(--color-text-muted); font-weight: 500; font-size: var(--text-caption); }
+  tbody tr:last-child td { border-bottom: 0; }
+  @media (hover: hover) { tbody tr:hover td { background: var(--color-surface-raised); } }
+  td.coin { font-weight: 600; }
+  .empty, td.empty { padding: var(--space-6) var(--space-4); text-align: center; white-space: normal; }
+  .empty strong { display: block; color: var(--color-text); font-weight: 500; }
+  .empty span { color: var(--color-text-muted); font-size: var(--text-caption); }
+
+  .chart-card { height: 280px; }
+
+  details { margin-top: var(--space-8); }
+  summary { cursor: pointer; font-weight: 500; padding: var(--space-2) 0; }
+  details ol { margin: var(--space-2) 0 0; padding-inline-start: 1.25em; color: var(--color-text-muted); max-width: 70ch; }
+  details li { margin-bottom: var(--space-2); }
+  details b { color: var(--color-text); font-weight: 500; }
+  footer { margin-top: var(--space-6); color: var(--color-text-muted); font-size: var(--text-caption); max-width: 75ch; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<main class="wrap">
   <header>
     <div>
       <h1>Trading Bot Dashboard</h1>
-      <div class="sub" id="sub">Loading…</div>
+      <p class="setting" id="setting">Data aa raha hai…</p>
+      <p class="health" id="health" hidden><span class="dot" aria-hidden="true"></span><span id="healthText"></span></p>
     </div>
-    <div class="tabs">
-      <button data-mode="paper" class="on">Paper (live)</button>
-      <button data-mode="backtest">Backtest</button>
+    <div class="modes" role="group" aria-label="Data dikhao">
+      <button type="button" data-mode="paper" aria-pressed="true">Live (paper)</button>
+      <button type="button" data-mode="backtest" aria-pressed="false">Backtest</button>
     </div>
   </header>
 
-  <div class="card" id="halted" style="display:none;border-color:var(--red);margin-bottom:12px">
-    🛑 <b>Kill switch ON:</b> account apne peak se zyada gir gaya hai, is liye bot naye BUY nahi kar raha.
-    Khuli positions apne stop/target pe band hongi. Dobara shuru karne ke liye Actions se <code>reset</code> chalao.
+  <div class="banner" id="halted" role="status">
+    <span aria-hidden="true">🛑</span>
+    <div><b>Kill switch on hai.</b> Account apne peak se <span id="haltedPct">10</span>% se zyada gir gaya, is liye bot naye BUY nahi kar raha.
+      Khuli positions apne stop ya target pe band hongi. Dobara shuru karne ke liye GitHub Actions se <code>reset</code> chalao.</div>
   </div>
 
-  <div class="grid">
-    <div class="card today"><div class="label" id="todayLabel">Aaj ka profit</div><div class="big" id="todayProfit">–</div><div class="small" id="todayTrades"></div></div>
-    <div class="card today"><div class="label">Aaj lagaye</div><div class="big" id="todayInvested">–</div><div class="small" id="todayFees"></div></div>
-    <div class="card"><div class="label">Total account</div><div class="big" id="value">–</div><div class="small" id="start"></div></div>
-    <div class="card"><div class="label">Total profit / loss</div><div class="big" id="total">–</div><div class="small" id="winrate"></div></div>
+  <div class="grid" aria-label="Khulasa">
+    <div class="card today"><div class="label" id="todayLabel">Aaj ka profit</div><div class="value num" id="todayProfit">–</div><div class="sub" id="todayTrades"></div></div>
+    <div class="card today"><div class="label">Aaj lagaye</div><div class="value num" id="todayInvested">–</div><div class="sub num" id="todayFees"></div></div>
+    <div class="card"><div class="label">Total account</div><div class="value num" id="value">–</div><div class="sub num" id="start"></div></div>
+    <div class="card"><div class="label">Total profit / loss</div><div class="value num" id="total">–</div><div class="sub" id="winrate"></div></div>
   </div>
 
-  <h2>Bot ke coins</h2>
-  <div class="grid" id="coins"></div>
+  <section aria-labelledby="h-coins">
+    <h2 id="h-coins">Bot ke coins <span class="meta">HOLD = coin khareeda hua hai · WAIT = signal ka intezar</span></h2>
+    <div class="grid coins" id="coins"></div>
+  </section>
 
-  <h2>Live market <span id="mktTime"></span></h2>
-  <div class="card scroll">
-    <table>
-      <thead><tr><th>Coin</th><th>Price ($)</th><th>24h %</th><th>24h Low</th><th>24h High</th><th>Volume (24h)</th></tr></thead>
-      <tbody id="market"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
-    </table>
-  </div>
+  <section aria-labelledby="h-chart">
+    <h2 id="h-chart">Account value <span class="meta" id="chartMeta"></span></h2>
+    <div class="card chart-card"><canvas id="chart" role="img" aria-label="Account value ka chart"></canvas></div>
+  </section>
 
-  <h2>Total account value (rozana)</h2>
-  <div class="card"><div class="chartbox"><canvas id="chart"></canvas></div></div>
+  <section aria-labelledby="h-market">
+    <h2 id="h-market">Live market <span class="meta" id="mktTime" role="status"></span></h2>
+    <div class="card table-card" data-scroll>
+      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
+      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-market">
+        <table>
+          <thead><tr><th scope="col">Coin</th><th scope="col">Price</th><th scope="col">24h</th><th scope="col">24h low</th><th scope="col">24h high</th><th scope="col">Volume (24h)</th></tr></thead>
+          <tbody id="market"><tr><td colspan="6" class="empty"><span>Rates aa rahe hain…</span></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 
-  <h2>Rozana hisaab</h2>
-  <div class="card scroll">
-    <table>
-      <thead><tr><th>Din</th><th>Lagaye (USDT)</th><th>Profit / Loss</th><th>Fees</th><th>Trades</th><th>Win / Loss</th></tr></thead>
-      <tbody id="daily"></tbody>
-    </table>
-  </div>
+  <section aria-labelledby="h-daily">
+    <h2 id="h-daily">Rozana hisaab</h2>
+    <div class="card table-card" data-scroll>
+      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
+      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-daily">
+        <table>
+          <thead><tr><th scope="col">Din</th><th scope="col">Lagaye</th><th scope="col">Profit / loss</th><th scope="col">Fees</th><th scope="col">Trades</th><th scope="col">Jeete / haare</th></tr></thead>
+          <tbody id="daily"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 
-  <h2>Akhri trades</h2>
-  <div class="card scroll">
-    <table>
-      <thead><tr><th>Time</th><th>Coin</th><th>Side</th><th>Price</th><th>USDT</th><th>P/L</th><th>Wajah</th></tr></thead>
-      <tbody id="recent"></tbody>
-    </table>
-  </div>
+  <section aria-labelledby="h-trades">
+    <h2 id="h-trades">Aakhri trades</h2>
+    <div class="card table-card" data-scroll>
+      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
+      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-trades">
+        <table>
+          <thead><tr><th scope="col">Waqt</th><th scope="col">Coin</th><th scope="col">Kaam</th><th scope="col">Price</th><th scope="col">Raqam</th><th scope="col">Profit / loss</th><th scope="col">Wajah</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 
-  <p class="note">Bot nakli (paper) paise se trade karta hai. Bot har ghante chalta hai. Live market har 10 second, baqi data har minute refresh hota hai. Time: Pakistan (paper), UTC (backtest).</p>
-</div>
+  <details>
+    <summary>Yeh bot kaise kaam karta hai?</summary>
+    <ol>
+      <li><b>Har ghante</b> GitHub Actions bot ko jagata hai. Bot Binance se 5 coins ki 4 ghante wali candles leta hai.</li>
+      <li><b>Pehle hifazat:</b> agar kisi coin ka price stop tak gir gaya ya target tak pahuncha, to bot usse bech deta hai.</li>
+      <li><b>Phir signal:</b> nayi candle band hui ho aur tez average (9) dheeme average (21) ko neeche se upar kaate, aur coin girte trend mein na ho, to BUY. Ulta kaate to SELL.</li>
+      <li><b>Kitna lagana hai:</b> bot itna hi lagata hai ke stop lagne pe poore account ka sirf 0.5% jaye. Stop market ki halat (ATR) ke hisaab se rakha jata hai.</li>
+      <li><b>Kill switch:</b> account apne sabse unche level se 10% gir jaye to bot naye BUY band kar deta hai.</li>
+      <li>Har cheez database mein save hoti hai, aur yeh page usi se banta hai. Yeh sab <b>nakli paisa</b> hai.</li>
+    </ol>
+  </details>
+
+  <footer>Sirf paper trading (nakli USDT), financial advice nahi. Live market har 10 second, baqi data har minute refresh hota hai. Live trades ka waqt Pakistan time mein, backtest UTC mein.</footer>
+</main>
 
 <script>
+const REPO_ACTIONS = "https://github.com/saadbinwasi/trade-bot/actions";
+const STALE_MIN = 120;   // itne minute se update na ho to warning
 let mode = "paper", chart, botCoins = [];
 const $ = id => document.getElementById(id);
-const fmt = (n, d = 2) => n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
-const usd = (n, sign) => n == null ? "–" : (sign && n > 0 ? "+" : "") + fmt(n);
-const price = n => n == null ? "–" : fmt(n, n >= 100 ? 2 : n >= 1 ? 3 : n >= 0.01 ? 4 : 8);
-const big = n => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : fmt(n, 0);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = (d) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const MINUS = "−";
+const money = (n, sign) => n == null ? "–" : (n < 0 ? MINUS : sign && n > 0 ? "+" : "") + "$" + nf(2).format(Math.abs(n));
+const pct = (n) => n == null ? "–" : (n < 0 ? MINUS : n > 0 ? "+" : "") + nf(2).format(Math.abs(n)) + "%";
+const price = n => n == null ? "–" : "$" + nf(n >= 100 ? 2 : n >= 1 ? 3 : n >= 0.01 ? 4 : 8).format(n);
+const priceShort = n => n == null ? "–" : n >= 1000 ? "$" + nf(0).format(n) : price(n);
+const big = n => n >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : "$" + nf(0).format(n);
 const cls = n => n > 0 ? "pos" : n < 0 ? "neg" : "";
-const money = (el, n) => { el.textContent = usd(n, true) + " $"; el.className = "big " + cls(n); };
+const setMoney = (el, n) => { el.textContent = money(n, true); el.className = "value num " + cls(n); };
+const empty = (cols, title, hint) => `<tr><td colspan="${cols}" class="empty"><strong>${title}</strong><span>${hint}</span></td></tr>`;
 
-// Live market seedha browser se Binance (server ki zaroorat nahi)
+// Paper ka waqt Pakistan (UTC+5) mein save hota hai
+const pkTime = s => new Date(s.replace(" ", "T") + "+05:00");
+function ago(mins) {
+  if (mins < 1) return "abhi abhi";
+  if (mins < 60) return `${Math.round(mins)} min pehle`;
+  const h = mins / 60;
+  return h < 48 ? `${Math.round(h)} ghante pehle` : `${Math.round(h / 24)} din pehle`;
+}
+
+// Table side mein scroll ho sakta hai to hint dikhao
+function updateScrollHints() {
+  document.querySelectorAll("[data-scroll]").forEach(card => {
+    const s = card.querySelector(".scroller");
+    card.classList.toggle("overflowing", s.scrollWidth > s.clientWidth + 2);
+  });
+}
+window.addEventListener("resize", updateScrollHints);
+
+// ---------- Live market (seedha browser se Binance) ----------
 const MARKET_COINS = ["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","AVAX","LINK","DOT","LTC","TON","SUI","PEPE"];
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 async function fetchTickers() {
@@ -126,9 +284,9 @@ async function fetchTickers() {
   for (const h of HOSTS) {
     try {
       let r = await fetch(`${h}/api/v3/ticker/24hr?symbols=${symbols}`);
-      if (r.status === 400) r = await fetch(`${h}/api/v3/ticker/24hr`);  // koi coin listed nahi
+      if (r.status === 400) r = await fetch(`${h}/api/v3/ticker/24hr`);
       if (r.ok) return await r.json();
-    } catch (e) { /* agla host */ }
+    } catch (e) { /* agla host try karo */ }
   }
   throw new Error("Binance");
 }
@@ -140,14 +298,98 @@ async function loadMarket() {
       coin: t.symbol.replace(/USDT$/, ""), price: +t.lastPrice, change: +t.priceChangePercent,
       high: +t.highPrice, low: +t.lowPrice, volume: +t.quoteVolume
     })).sort((a, b) => b.volume - a.volume);
-  } catch { $("mktTime").textContent = "Binance se data nahi mila"; return; }
-  $("mktTime").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch {
+    $("mktTime").textContent = "Rates nahi mil sake. Internet check karo, 10 second mein dobara koshish hogi.";
+    return;
+  }
+  $("mktTime").textContent = "Update " + new Date().toLocaleTimeString("en-GB");
   $("market").innerHTML = rows.map(c => `
-    <tr><td class="coin">${c.coin}${botCoins.includes(c.coin) ? '<span class="tag bot">BOT</span>' : ""}</td>
-    <td>${price(c.price)}</td>
-    <td class="${cls(c.change)}">${usd(c.change, true)}%</td>
-    <td>${price(c.low)}</td><td>${price(c.high)}</td>
-    <td>${big(c.volume)} $</td></tr>`).join("");
+    <tr><td class="coin">${esc(c.coin)}${botCoins.includes(c.coin) ? ' <span class="tag bot">Bot</span>' : ""}</td>
+    <td class="num">${price(c.price)}</td>
+    <td class="num ${cls(c.change)}">${pct(c.change)}</td>
+    <td class="num">${price(c.low)}</td><td class="num">${price(c.high)}</td>
+    <td class="num">${big(c.volume)}</td></tr>`).join("");
+  updateScrollHints();
+}
+
+// ---------- Bot data ----------
+function settingText(cf) {
+  if (!cf || !cf.timeframe) return "";
+  const stop = cf.stop_mode === "atr" ? `ATR stop ${cf.atr_stop_mult}×, target ${cf.reward_risk}R` : `stop ${cf.stop_loss * 100}%, target ${cf.take_profit * 100}%`;
+  const parts = [`${cf.coins.length} coins`, `${cf.timeframe} candles`, `MA ${cf.fast_ma}/${cf.slow_ma}`,
+    `trend filter ${cf.trend_filter ? "on" : "off"}`, stop];
+  if (cf.risk_per_trade) parts.push(`risk ${cf.risk_per_trade * 100}% per trade`);
+  if (cf.max_drawdown) parts.push(`kill switch ${cf.max_drawdown * 100}%`);
+  return parts.join(" · ");
+}
+
+function renderHealth(d) {
+  const el = $("health");
+  if (mode !== "paper" || !d.last_update) { el.hidden = true; return; }
+  const mins = (Date.now() - pkTime(d.last_update)) / 60000;
+  el.hidden = false;
+  if (mins > STALE_MIN) {
+    el.className = "health stale";
+    $("healthText").innerHTML = `⚠ Bot ne ${ago(mins)} check kiya tha. <a href="${REPO_ACTIONS}" target="_blank" rel="noopener">GitHub Actions dekho</a>`;
+  } else {
+    el.className = "health ok";
+    $("healthText").textContent = `Bot chal raha hai · aakhri check ${ago(mins)}`;
+  }
+}
+
+function coinCard(c) {
+  const p = c.pnl / c.start * 100;
+  let pos = "";
+  if (c.in_position && c.stop && c.target && c.price) {
+    const span = c.target - c.stop;
+    const at = v => Math.min(100, Math.max(0, (v - c.stop) / span * 100));
+    const live = (c.price / c.entry - 1) * 100;
+    pos = `<div class="range" aria-label="Position: stop ${price(c.stop)}, buy ${price(c.entry)}, abhi ${price(c.price)}, target ${price(c.target)}">
+        <div class="sub tnum">Lagaye ${money(c.invested)} · buy ${priceShort(c.entry)}</div>
+        <div class="sub tnum">Abhi ${priceShort(c.price)} <span class="${cls(live)}">(${pct(live)})</span></div>
+        <div class="range-track" aria-hidden="true" style="margin-top:8px">
+          <span class="range-entry" style="left:${at(c.entry)}%"></span>
+          <span class="range-now" style="left:${at(c.price)}%"></span>
+        </div>
+        <div class="range-legend tnum"><span class="neg">Stop ${priceShort(c.stop)}</span><span class="pos">Target ${priceShort(c.target)}</span></div>
+      </div>`;
+  }
+  return `<article class="card" aria-label="${esc(c.coin)}">
+    <div class="coin-head"><span class="coin-name">${esc(c.coin)}</span>
+      ${c.in_position ? '<span class="tag hold"><span aria-hidden="true">●</span>Hold</span>' : '<span class="tag wait"><span aria-hidden="true">○</span>Wait</span>'}</div>
+    <div class="value num ${cls(c.pnl)}">${money(c.pnl, true)}</div>
+    <div class="sub tnum">${pct(p)} · value ${money(c.value)}</div>
+    <div class="sub">${c.trades} trades${c.win_rate != null ? ` · ${Math.round(c.win_rate)}% jeete` : ""}</div>
+    ${pos}
+  </article>`;
+}
+
+function drawChart(series, start) {
+  if (typeof Chart === "undefined") { $("chartMeta").textContent = "Chart load nahi hua. Page refresh karo."; return; }
+  const labels = series.map(s => mode === "paper" ? s.time.slice(5, 16) : s.time.slice(0, 10));
+  const data = series.map(s => s.value);
+  const up = !data.length || data[data.length - 1] >= start;
+  const color = up ? "#3fb950" : "#f85149";
+  $("chartMeta").textContent = series.length < 2 ? "Chart ke liye thora aur data chahiye. Har ghante ek point judta hai." :
+    `${up ? "Shuru se upar" : "Shuru se neeche"} · dotted line = shuru ki raqam`;
+  if (chart) chart.destroy();
+  chart = new Chart($("chart"), {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "Account value", data, borderColor: color, backgroundColor: color + "1f", fill: true, tension: 0.2,
+        pointRadius: series.length < 30 ? 3 : 0, borderWidth: 2 },
+      { label: "Shuru", data: labels.map(() => start), borderColor: "#8b949e", borderDash: [4, 4], pointRadius: 0, borderWidth: 1 }
+    ]},
+    options: {
+      maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } } },
+      scales: {
+        x: { ticks: { color: "#8b949e", maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
+        y: { ticks: { color: "#8b949e", callback: v => "$" + v }, grid: { color: "#262d36" } }
+      }
+    }
+  });
 }
 
 async function load() {
@@ -156,88 +398,66 @@ async function load() {
     const r = await fetch(`data/${mode}.json?t=${Date.now()}`, { cache: "no-store" });
     if (!r.ok) throw 0;
     d = await r.json();
-  } catch { $("sub").textContent = "Abhi koi data nahi. Bot ka pehla round chalne do."; return; }
+  } catch {
+    $("setting").textContent = mode === "backtest"
+      ? "Backtest ka data abhi nahi hai. GitHub Actions mein 'Run workflow' → backtest chalao."
+      : "Bot ka data abhi nahi mila. Bot ka pehla round chalne do, ya page thori der baad refresh karo.";
+    return;
+  }
   botCoins = d.coins.map(c => c.coin);
-  const cf = d.config || {};
-  const stop = cf.stop_mode === "atr" ? `ATR stop ${cf.atr_stop_mult}x, target ${cf.reward_risk}R`
-    : `SL/TP ${cf.stop_loss * 100}/${cf.take_profit * 100}%`;
-  const risk = cf.risk_per_trade ? `, risk ${cf.risk_per_trade * 100}%/trade` : "";
-  const kill = cf.max_drawdown ? `, kill switch ${cf.max_drawdown * 100}%` : "";
-  const setting = cf.timeframe ? ` · ${cf.timeframe}, MA ${cf.fast_ma}/${cf.slow_ma}, trend ${cf.trend_filter ? "ON" : "off"}, ${stop}${risk}${kill}` : "";
-  $("halted").style.display = d.halted ? "block" : "none";
-  $("sub").textContent = d.last_update
-    ? `${d.coins.length} coins${setting} · last update ${d.last_update}`
-    : "Abhi koi data nahi" + (mode === "backtest" ? ". GitHub Actions se 'backtest' chalao." : ". Bot ka pehla round chalne do.");
+  $("setting").textContent = settingText(d.config) +
+    (mode === "backtest" && d.series && d.series.length ? ` · ${d.series[0].time.slice(0, 10)} se ${d.last_update.slice(0, 10)} tak` : "");
+  renderHealth(d);
+  $("halted").classList.toggle("show", !!d.halted);
+  if (d.kill_switch_at) $("haltedPct").textContent = d.kill_switch_at;
 
   const t = d.today;
-  $("todayLabel").textContent = mode === "paper" ? "Aaj ka profit" : `Aakhri din ka profit (${t.day || "–"})`;
-  money($("todayProfit"), t.profit || 0);
-  $("todayTrades").textContent = `${t.buys || 0} trades · ${t.wins || 0} jeete, ${t.losses || 0} haare`;
-  $("todayInvested").textContent = usd(t.invested || 0) + " $";
-  $("todayFees").textContent = `Fees: ${usd(t.fees || 0)} $`;
-  $("value").textContent = usd(d.value) + " $";
-  $("start").textContent = `Shuru: ${usd(d.start_balance)} $`;
-  money($("total"), d.total_pnl);
-  $("winrate").textContent = (d.win_rate == null ? "Abhi koi trade band nahi hui"
-    : `Win rate ${d.win_rate.toFixed(1)}% · fees ${usd(d.fees)} $`)
-    + (d.max_drawdown != null ? ` · max girawat ${d.max_drawdown.toFixed(1)}%` : "");
+  $("todayLabel").textContent = mode === "paper" ? "Aaj ka profit" : "Aakhri din ka profit";
+  setMoney($("todayProfit"), t.profit || 0);
+  $("todayTrades").textContent = t.buys || t.wins || t.losses
+    ? `${t.buys || 0} trades · ${t.wins || 0} jeete, ${t.losses || 0} haare` : "Aaj koi trade band nahi hui";
+  $("todayInvested").textContent = money(t.invested || 0);
+  $("todayFees").textContent = `Fees ${money(t.fees || 0)}`;
+  $("value").textContent = money(d.value);
+  $("start").textContent = `Shuru ${money(d.start_balance)}`;
+  setMoney($("total"), d.total_pnl);
+  const bits = [];
+  if (d.win_rate != null) bits.push(`${Math.round(d.win_rate)}% trades jeete`);
+  if (d.max_drawdown != null) bits.push(`sabse bari girawat ${nf(1).format(d.max_drawdown)}%`);
+  $("winrate").textContent = bits.length ? bits.join(" · ") : "Abhi koi trade band nahi hui";
 
-  $("coins").innerHTML = d.coins.length ? d.coins.map(c => {
-    const pct = c.pnl / c.start * 100;
-    const live = c.in_position && c.price ? (c.price / c.entry - 1) * 100 : null;
-    return `<div class="card coincard">
-      <div class="top"><span class="coin">${c.coin}</span>
-        ${c.in_position ? '<span class="tag hold">HOLD</span>' : '<span class="tag wait">WAIT</span>'}</div>
-      <div class="big ${cls(c.pnl)}">${usd(c.pnl, true)} $</div>
-      <div class="small">${usd(pct, true)}% · value ${usd(c.value)} $</div>
-      <div class="small">${c.trades} trades${c.win_rate != null ? ` · win ${c.win_rate.toFixed(0)}%` : ""}</div>
-      ${live != null ? `<div class="small">Buy ${price(c.entry)} → abhi <span class="${cls(live)}">${usd(live, true)}%</span></div>` : ""}
-      <div class="bar"><i style="width:${Math.min(100, Math.abs(pct) * 10)}%;background:${c.pnl >= 0 ? "var(--green)" : "var(--red)"}"></i></div>
-    </div>`;
-  }).join("") : `<div class="card empty">Bot abhi tak nahi chala</div>`;
+  $("coins").innerHTML = d.coins.length ? d.coins.map(coinCard).join("")
+    : `<div class="card empty"><strong>Bot abhi tak nahi chala</strong><span>Pehla round chalte hi yahan 5 coins dikhenge.</span></div>`;
 
   $("daily").innerHTML = d.daily.length ? d.daily.map(r => `
-    <tr><td>${r.day}</td><td>${usd(r.invested)}</td>
-    <td class="${cls(r.profit)}">${usd(r.profit, true)}</td><td>${usd(r.fees)}</td>
-    <td>${r.buys}</td><td>${r.wins} / ${r.losses}</td></tr>`).join("")
-    : `<tr><td colspan="6" class="empty">Abhi koi trade nahi hui</td></tr>`;
+    <tr><td class="num">${esc(r.day)}</td><td class="num">${money(r.invested)}</td>
+    <td class="num ${cls(r.profit)}">${money(r.profit, true)}</td><td class="num">${money(r.fees)}</td>
+    <td class="num">${r.buys}</td><td class="num">${r.wins} / ${r.losses}</td></tr>`).join("")
+    : empty(6, "Abhi koi trade nahi hui", "Jis din bot BUY ya SELL karega, us din ka hisaab yahan aayega.");
 
   $("recent").innerHTML = d.recent.length ? d.recent.map(r => `
-    <tr><td>${r.time}</td><td class="coin">${r.symbol.split("/")[0]}</td>
-    <td><span class="tag ${r.side}">${r.side}</span></td>
-    <td>${price(r.price)}</td><td>${usd(r.usdt)}</td>
-    <td class="${cls(r.pnl_usdt)}">${r.pnl_usdt == null ? "–" : usd(r.pnl_usdt, true) + " (" + usd(r.pnl_pct, true) + "%)"}</td>
-    <td>${r.reason || ""}</td></tr>`).join("")
-    : `<tr><td colspan="7" class="empty">Abhi koi trade nahi hui</td></tr>`;
+    <tr><td class="num">${esc(r.time.slice(0, 16))}</td><td class="coin">${esc(r.symbol.split("/")[0])}</td>
+    <td><span class="tag ${r.side === "BUY" ? "buy" : "sell"}">${r.side === "BUY" ? "Buy" : "Sell"}</span></td>
+    <td class="num">${price(r.price)}</td><td class="num">${money(r.usdt)}</td>
+    <td class="num ${cls(r.pnl_usdt)}">${r.pnl_usdt == null ? "–" : `${money(r.pnl_usdt, true)} (${pct(r.pnl_pct)})`}</td>
+    <td>${esc(r.reason || "")}</td></tr>`).join("")
+    : empty(7, "Abhi koi trade nahi hui", "Bot tab khareedta hai jab MA cross bane aur coin upar ke trend mein ho. Girte market mein intezar normal hai.");
 
-  drawChart(d.values, d.start_balance);
+  drawChart(d.series || d.values.map(v => ({ time: v.day, value: v.value })), d.start_balance);
+  updateScrollHints();
 }
 
-function drawChart(values, start) {
-  if (typeof Chart === "undefined") return;
-  const labels = values.map(v => v.day), data = values.map(v => v.value);
-  const color = !data.length || data[data.length - 1] >= start ? "#3fb950" : "#f85149";
-  if (chart) chart.destroy();
-  chart = new Chart($("chart"), {
-    type: "line",
-    data: { labels, datasets: [
-      { label: "Value", data, borderColor: color, backgroundColor: color + "22", fill: true, tension: .25, pointRadius: 3 },
-      { label: "Shuru", data: labels.map(() => start), borderColor: "#8b949e", borderDash: [4, 4], pointRadius: 0 }
-    ]},
-    options: { maintainAspectRatio: false, animation: false,
-      plugins: { legend: { labels: { color: "#8b949e" } } },
-      scales: { x: { ticks: { color: "#8b949e" }, grid: { color: "#262d36" } },
-                y: { ticks: { color: "#8b949e" }, grid: { color: "#262d36" } } } }
-  });
-}
+document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".modes button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  mode = b.dataset.mode;
+  load().then(loadMarket);
+}));
 
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("on"));
-  b.classList.add("on"); mode = b.dataset.mode; load().then(loadMarket);
+window.addEventListener("DOMContentLoaded", () => {
+  load().then(loadMarket);
+  setInterval(load, 60000);
+  setInterval(loadMarket, 10000);
 });
-load().then(loadMarket);
-setInterval(load, 60000);
-setInterval(loadMarket, 10000);
 </script>
 </body>
 </html>
