@@ -8,10 +8,11 @@ A multi-coin crypto **paper-trading** bot with backtesting, walk-forward strateg
 
 - Trades **BTC, ETH, SOL, BNB, XRP** with a virtual 100 USDT each (500 total)
 - Strategy: **moving-average crossover** (fast 9 / slow 21) on 4h candles, with an optional **EMA-200 trend filter** (no new buys in a downtrend), 2% stop-loss and 4% take-profit
+- **Risk management:** volatility-based **ATR stop-loss** with a 2R target, **position sizing** (max 0.5% of the account at risk per trade) and a **kill switch** that blocks new buys after a 10% drawdown from peak
 - Simulates a realistic **0.1% trading fee** on every buy and sell
 - Stores every trade, per-coin state and account snapshots in **SQLite**
 - **Dashboard**: today's P/L and money deployed, per-coin cards (HOLD / WAIT), daily breakdown, recent trades, account value chart, and a live market table of 15 top coins (straight from Binance in the browser)
-- **Backtester** and a **strategy comparison tool** that tests 36 parameter sets with a train / test split to catch overfitting
+- **Backtester** and a **strategy comparison tool** that tests strategy × risk-setting combinations with a train / test split to catch overfitting, reporting both return and max drawdown
 
 ## Architecture
 
@@ -36,6 +37,9 @@ No server, no paid database, no laptop needed.
 | 15m, MA 9/21, no filter — 10 days, 5 coins | **−9.6%** (≈14 trades/day, fees eat the edge) |
 | Best of 24 settings on 60 days (4h + trend filter) | +1.4% train, 0% test (filter kept it in cash while the market fell 13%) |
 | Same "best" setting over 5.5 months | **−7.2%**, worse than buy-and-hold on 3 of 5 coins |
+
+| Risk lab, 180 days, live strategy (4h 9/21 + trend): old fixed 2/4% stop | train −5.0% (max drawdown 6.2%), test +0.6% (drawdown 4.1%) |
+| Same strategy + ATR stop (2×ATR, 2R target) + 0.5% risk per trade + 10% kill switch | train −2.4% (drawdown 4.6%), test **+2.0%** (drawdown 3.4%) while buy-and-hold fell −10% |
 
 **Takeaway:** a plain MA crossover has no reliable edge. The trend filter mainly **protects capital** in falling markets; it doesn't create profit. The setting that looked best on 60 days was overfit — exactly what the train/test split is meant to expose.
 

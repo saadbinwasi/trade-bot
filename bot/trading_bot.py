@@ -30,14 +30,14 @@ TREND_FILTER = True       # True: coin EMA(200) se neeche ho to BUY mat karo (gi
 TREND_MA = 200
 
 # --- Risk management ---
-STOP_MODE = "fixed"       # "fixed": neeche wale % | "atr": market ki halat (volatility) ke hisaab se
+STOP_MODE = "atr"         # "fixed": neeche wale % | "atr": market ki halat (volatility) ke hisaab se
 STOP_LOSS = 0.02          # fixed mode: 2% loss pe nikal jao
 TAKE_PROFIT = 0.04        # fixed mode: 4% profit pe nikal jao
 ATR_PERIOD = 14
 ATR_STOP_MULT = 2.0       # atr mode: stop = buy price - 2 x ATR
 REWARD_RISK = 2.0         # atr mode: target = stop jitna faasla x 2 (upar)
-RISK_PER_TRADE = None     # e.g. 0.01 = har trade mein total account ka max 1% khatre mein. None = poora coin balance
-MAX_DRAWDOWN = None       # e.g. 0.10 = account peak se 10% gire to naye BUY band (kill switch). None = off
+RISK_PER_TRADE = 0.005    # e.g. 0.01 = har trade mein total account ka max 1% khatre mein. None = poora coin balance
+MAX_DRAWDOWN = 0.10       # e.g. 0.10 = account peak se 10% gire to naye BUY band (kill switch). None = off
 BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
