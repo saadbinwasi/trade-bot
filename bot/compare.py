@@ -1,52 +1,57 @@
 """
-Strategy Comparison Tool
-========================
-Chalao:  python bot/compare.py
+Strategy + Risk Lab
+===================
+Chalao:  python bot/compare.py      (ya GitHub Actions -> Run workflow -> compare)
 
 Kya karta hai:
-  1. 5 coins ka pichle 180 din ka data Binance se lata hai (15m candles)
-  2. Usse 1h aur 4h candles bhi bana leta hai
-  3. 36 alag settings ka backtest chalata hai
-  4. Data ko do hisson mein baant'ta hai:
-       TRAIN = pehle 120 din (yahan best setting chuni jati hai)
-       TEST  = aakhri 60 din (yahan check hota hai ke setting sach mein kaam karti hai)
-     Agar koi setting TRAIN mein achi aur TEST mein buri ho, to woh "ratta" thi, asli nahi.
+  1. 5 coins ka pichle 180 din ka data lata hai (15m candles -> 1h aur 4h bhi bana leta hai)
+  2. Kuch strategies x kuch risk settings ka poore portfolio (500 USDT) pe backtest
+  3. Har setting ke liye do cheezein napta hai:
+       Return %      -> kitna kamaya/gawaya
+       Max girawat % -> account apne peak se sabse zyada kitna gira (drawdown). Yahi asal "dard" hai.
+  4. TRAIN = pehle 120 din (yahan best chuna jata hai), TEST = aakhri 60 din (asli imtehan)
 
 NOTE: Purana result future ki guarantee nahi hai.
 """
 
-import itertools
-
 import numpy as np
 import pandas as pd
 
-from trading_bot import COINS, FEE, Binance, fetch_candles
+from trading_bot import ATR_PERIOD, BALANCE_PER_COIN, COINS, FEE, Binance, fetch_candles
 
 DAYS = 180
 TEST_DAYS = 60
-START = 100.0
 
-TIMEFRAMES = ["15m", "1h", "4h"]
-MA_PAIRS = [(9, 21), (20, 50)]
-TREND = [False, True]                 # EMA 200 trend filter
-EXITS = [(0.02, 0.04), (0.03, 0.06), (0.05, 0.10)]  # (stop-loss, take-profit)
+# (timeframe, fast MA, slow MA, trend filter)
+STRATEGIES = [("4h", 9, 21, True), ("4h", 9, 21, False), ("4h", 20, 50, True), ("1h", 20, 50, True)]
+
+# naam: (stop mode, stop/ATR mult, take profit/reward-risk, risk per trade, max drawdown)
+RISKS = {
+    "A purana 2/4%":         ("fixed", 0.02, 0.04, None, None),
+    "B fixed 5/10%":         ("fixed", 0.05, 0.10, None, None),
+    "C ATR 2x, 2R":          ("atr", 2.0, 2.0, None, None),
+    "D ATR + risk 0.5%":     ("atr", 2.0, 2.0, 0.005, None),
+    "E ATR + 0.5% + kill10": ("atr", 2.0, 2.0, 0.005, 0.10),
+    "F 2/4% + 0.5% + kill10": ("fixed", 0.02, 0.04, 0.005, 0.10),
+}
 
 
 def load_data():
     api = Binance()
     data = {}
+    agg = {"open": "first", "high": "max", "low": "min", "close": "last"}
     for sym in COINS:
         print(f"  {sym} ka {DAYS} din ka data aa raha hai...")
         df = fetch_candles(api, sym, DAYS * 96, "15m").set_index("time")
-        data[sym] = {"15m": df["close"]}
-        for tf, rule in (("1h", "1h"), ("4h", "4h")):
-            data[sym][tf] = df["close"].resample(rule, label="left", closed="left").last().dropna()
+        data[sym] = {"15m": df}
+        for tf in ("1h", "4h"):
+            data[sym][tf] = df.resample(tf, label="left", closed="left").agg(agg).dropna()
     return data
 
 
-def signals(close, fast, slow, trend):
-    f = close.rolling(fast).mean()
-    s = close.rolling(slow).mean()
+def indicators(df, fast, slow, trend):
+    close = df["close"]
+    f, s = close.rolling(fast).mean(), close.rolling(slow).mean()
     above = (f > s).to_numpy()
     prev = np.roll(above, 1)
     prev[0] = above[0]
@@ -57,101 +62,125 @@ def signals(close, fast, slow, trend):
     if trend:
         ema = close.ewm(span=200, adjust=False).mean().to_numpy()
         sig[(sig == 1) & (close.to_numpy() < ema)] = 0
-    return sig
+    pc = close.shift(1)
+    tr = pd.concat([df["high"] - df["low"], (df["high"] - pc).abs(), (df["low"] - pc).abs()], axis=1).max(axis=1)
+    atr = tr.rolling(ATR_PERIOD).mean().to_numpy()
+    return close.to_numpy(), sig, atr
 
 
-def simulate(prices, sig, sl, tp):
-    """Ek coin, ek setting. Return: (aakhri value, trades, jeete)."""
-    usdt, coin, entry, entry_usdt = START, 0.0, None, None
-    trades = wins = 0
-    for p, s in zip(prices, sig):
-        sell = coin > 0 and (p <= entry * (1 - sl) or p >= entry * (1 + tp) or s == -1)
-        if sell:
-            usdt = coin * p * (1 - FEE)
-            trades += 1
-            wins += usdt > entry_usdt
-            coin = 0.0
-        elif s == 1 and coin == 0:
-            entry, entry_usdt = p, usdt
-            coin = usdt * (1 - FEE) / p
-            usdt = 0.0
-    return usdt + coin * prices[-1], trades, wins
-
-
-def run(data):
-    rows = []
-    cut = None
-    for tf, (fast, slow), trend, (sl, tp) in itertools.product(TIMEFRAMES, MA_PAIRS, TREND, EXITS):
-        res = {"train": [0.0, 0, 0], "test": [0.0, 0, 0]}
-        for sym in COINS:
-            close = data[sym][tf]
-            cut = close.index[-1] - pd.Timedelta(days=TEST_DAYS)
-            sig = signals(close, fast, slow, trend)
-            train = close.index < cut
-            for part, mask in (("train", train), ("test", ~train)):
-                v, t, w = simulate(close.to_numpy()[mask], sig[mask], sl, tp)
-                res[part][0] += v
-                res[part][1] += t
-                res[part][2] += w
-        total = START * len(COINS)
-        rows.append({
-            "Timeframe": tf, "MA": f"{fast}/{slow}", "Trend": "ON" if trend else "off",
-            "SL/TP": f"{sl * 100:.0f}/{tp * 100:.0f}%",
-            "Train %": (res["train"][0] / total - 1) * 100,
-            "Test %": (res["test"][0] / total - 1) * 100,
-            "Trades/din": (res["train"][1] + res["test"][1]) / DAYS,
-            "Win %": (res["train"][2] + res["test"][2]) / max(1, res["train"][1] + res["test"][1]) * 100,
-        })
-    return pd.DataFrame(rows), cut
-
-
-def hold_baseline(data, cut):
-    out = {}
-    for part in ("train", "test"):
-        r = []
-        for sym in COINS:
-            c = data[sym]["1h"]
-            c = c[c.index < cut] if part == "train" else c[c.index >= cut]
-            r.append(c.iloc[-1] / c.iloc[0] - 1)
-        out[part] = np.mean(r) * 100
-    return out
+def simulate(prices, sigs, atrs, risk):
+    """Poora portfolio. prices/sigs/atrs: [coins x time]. Return: (return %, max drawdown %, trades)."""
+    mode, a, b, risk_pt, max_dd = risk
+    n_coins, n = prices.shape
+    cash = np.full(n_coins, BALANCE_PER_COIN)
+    qty = np.zeros(n_coins)
+    cost = np.zeros(n_coins)
+    stop = np.zeros(n_coins)
+    target = np.zeros(n_coins)
+    start = cash.sum()
+    peak, worst, trades = start, 0.0, 0
+    for t in range(n):
+        p = prices[:, t]
+        for c in range(n_coins):
+            if qty[c] > 0 and (p[c] <= stop[c] or p[c] >= target[c] or sigs[c, t] == -1):
+                cash[c] += qty[c] * p[c] * (1 - FEE)
+                qty[c] = 0.0
+                trades += 1
+        total = cash.sum() + (qty * p).sum()
+        halted = bool(max_dd) and total < peak * (1 - max_dd)
+        for c in range(n_coins):
+            if sigs[c, t] == 1 and qty[c] == 0 and not halted and cash[c] > 1:
+                if mode == "atr" and atrs[c, t] == atrs[c, t]:
+                    dist = a * atrs[c, t]
+                    tgt = p[c] + b * dist
+                else:
+                    dist = a * p[c]
+                    tgt = p[c] * (1 + b)
+                invest = cash[c]
+                if risk_pt:
+                    invest = min(invest, total * risk_pt / (dist / p[c]))
+                if invest < 1:
+                    continue
+                qty[c] = invest * (1 - FEE) / p[c]
+                cash[c] -= invest
+                cost[c], stop[c], target[c] = invest, p[c] - dist, tgt
+        total = cash.sum() + (qty * p).sum()
+        peak = max(peak, total)
+        worst = max(worst, 1 - total / peak)
+    final = cash.sum() + (qty * prices[:, -1]).sum()
+    return (final / start - 1) * 100, worst * 100, trades
 
 
 def main():
     print(f"\nData load ho raha hai ({len(COINS)} coins, {DAYS} din)...")
     data = load_data()
-    print(f"{len(TIMEFRAMES) * len(MA_PAIRS) * len(TREND) * len(EXITS)} settings test ho rahi hain...\n")
-    df, cut = run(data)
-    hold = hold_baseline(data, cut)
+    print(f"{len(STRATEGIES) * len(RISKS)} combinations test ho rahi hain...\n")
 
-    # Best setting TRAIN se chuno, phir TEST mein dekho
-    df = df.sort_values("Train %", ascending=False).reset_index(drop=True)
-    df.index += 1
-    pd.set_option("display.width", 140)
-    fmt = {"Train %": "{:+.2f}".format, "Test %": "{:+.2f}".format,
-           "Trades/din": "{:.1f}".format, "Win %": "{:.0f}".format}
+    rows, cut = [], None
+    for tf, fast, slow, trend in STRATEGIES:
+        frames = [data[sym][tf] for sym in COINS]
+        idx = frames[0].index
+        for f in frames[1:]:
+            idx = idx.intersection(f.index)
+        ind = [indicators(f.loc[idx], fast, slow, trend) for f in frames]
+        prices = np.array([i[0] for i in ind])
+        sigs = np.array([i[1] for i in ind])
+        atrs = np.array([i[2] for i in ind])
+        cut = idx[-1] - pd.Timedelta(days=TEST_DAYS)
+        train = idx < cut
+        strat = f"{tf} {fast}/{slow} trend {'ON' if trend else 'off'}"
+        for name, risk in RISKS.items():
+            r_tr, dd_tr, n_tr = simulate(prices[:, train], sigs[:, train], atrs[:, train], risk)
+            r_te, dd_te, n_te = simulate(prices[:, ~train], sigs[:, ~train], atrs[:, ~train], risk)
+            rows.append({"Strategy": strat, "Risk": name, "Train %": r_tr, "Train girawat": dd_tr,
+                         "Test %": r_te, "Test girawat": dd_te, "Trades": n_tr + n_te})
+
+    df = pd.DataFrame(rows)
+    pd.set_option("display.width", 160)
+    fmt = {c: "{:+.2f}".format for c in ("Train %", "Test %")}
+    fmt.update({c: "{:.1f}".format for c in ("Train girawat", "Test girawat")})
+
+    # Hold baseline
+    hold = {}
+    for part in ("train", "test"):
+        r = []
+        for sym in COINS:
+            c = data[sym]["1h"]["close"]
+            c = c[c.index < cut] if part == "train" else c[c.index >= cut]
+            r.append(c.iloc[-1] / c.iloc[0] - 1)
+        hold[part] = np.mean(r) * 100
+
     print(f"TRAIN = pehle {DAYS - TEST_DAYS} din  |  TEST = aakhri {TEST_DAYS} din (cut: {cut:%Y-%m-%d})")
-    print("Settings TRAIN result ke hisaab se sorted hain (upar = behtar)\n")
-    print(df.to_string(formatters=fmt))
-    print(f"\nSirf coins hold karte to:  Train {hold['train']:+.2f}%  |  Test {hold['test']:+.2f}%")
+    print("girawat = max drawdown (peak se sabse bari girawat, kam = behtar)\n")
+    for strat, g in df.groupby("Strategy", sort=False):
+        print(f"--- {strat} ---")
+        print(g.drop(columns="Strategy").set_index("Risk").to_string(formatters=fmt))
+        print()
+    print(f"Sirf coins hold karte to:  Train {hold['train']:+.2f}%  |  Test {hold['test']:+.2f}%\n")
 
-    best = df.iloc[0]
+    # Har risk setting ka average (saari strategies pe) -> kya risk layer sach mein madad karti hai?
+    avg = df.groupby("Risk", sort=False)[["Train %", "Train girawat", "Test %", "Test girawat"]].mean()
+    print("=========== RISK SETTINGS KA AVERAGE (saari strategies) ===========")
+    print(avg.to_string(formatters=fmt))
+
+    # TRAIN pe "return - girawat" sabse acha -> TEST mein dekho
+    score = avg["Train %"] - avg["Train girawat"]
+    best = score.idxmax()
+    base = "A purana 2/4%"
     print("\n================ NATIJA ================")
-    print(f"TRAIN ki best setting: {best['Timeframe']}, MA {best['MA']}, Trend {best['Trend']}, SL/TP {best['SL/TP']}")
-    print(f"  Train: {best['Train %']:+.2f}%   Test: {best['Test %']:+.2f}%   (Hold test: {hold['test']:+.2f}%)")
-    if best["Test %"] > 0 and best["Test %"] > hold["test"]:
-        print("  ✅ Test mein bhi profit aur hold se behtar. Paper mein try karne layak hai.")
-    elif abs(best["Test %"]) < 0.005:
-        print("  ⏸️  Test mein koi trade hi nahi hua (paisa safe raha). Abhi faisla nahi ho sakta.")
-    elif best["Test %"] > hold["test"]:
-        print("  ⚠️  Test mein hold se behtar, lekin phir bhi loss. Market gira hua tha, aur dekhna hoga.")
+    print(f"TRAIN ke hisaab se best risk setting: {best}")
+    print(f"  Test return: {avg.at[best, 'Test %']:+.2f}%  (purana: {avg.at[base, 'Test %']:+.2f}%)")
+    print(f"  Test girawat: {avg.at[best, 'Test girawat']:.1f}%  (purana: {avg.at[base, 'Test girawat']:.1f}%)")
+    less_pain = avg.at[best, "Test girawat"] < avg.at[base, "Test girawat"]
+    better_ret = avg.at[best, "Test %"] >= avg.at[base, "Test %"]
+    if best == base:
+        print("  Purani setting hi sabse achi rahi. Badalne ki zaroorat nahi.")
+    elif less_pain and better_ret:
+        print("  ✅ TEST mein bhi kam girawat aur behtar (ya barabar) return. Lagane layak hai.")
+    elif less_pain:
+        print("  ⚠️  Girawat kam hui lekin return bhi kam. Safety ke badle thora kam kamaai.")
     else:
-        print("  ❌ Test mein fail. Yeh setting sirf purane data pe achi thi (ratta). Real mein mat lagao.")
-    print("\nbot/trading_bot.py ke CONFIG mein yeh badlo (sirf agar TEST bhi acha ho):")
-    fast, slow = best["MA"].split("/")
-    sl, tp = best["SL/TP"].rstrip("%").split("/")
-    print(f'  TIMEFRAME = "{best["Timeframe"]}"\n  FAST_MA = {fast}\n  SLOW_MA = {slow}')
-    print(f"  TREND_FILTER = {best['Trend'] == 'ON'}\n  STOP_LOSS = {int(sl) / 100}\n  TAKE_PROFIT = {int(tp) / 100}")
+        print("  ❌ TEST mein fayda nahi dikha. Purani setting rakho.")
     print("========================================")
 
 

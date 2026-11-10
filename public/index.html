@@ -63,6 +63,11 @@
     </div>
   </header>
 
+  <div class="card" id="halted" style="display:none;border-color:var(--red);margin-bottom:12px">
+    🛑 <b>Kill switch ON:</b> account apne peak se zyada gir gaya hai, is liye bot naye BUY nahi kar raha.
+    Khuli positions apne stop/target pe band hongi. Dobara shuru karne ke liye Actions se <code>reset</code> chalao.
+  </div>
+
   <div class="grid">
     <div class="card today"><div class="label" id="todayLabel">Aaj ka profit</div><div class="big" id="todayProfit">–</div><div class="small" id="todayTrades"></div></div>
     <div class="card today"><div class="label">Aaj lagaye</div><div class="big" id="todayInvested">–</div><div class="small" id="todayFees"></div></div>
@@ -154,7 +159,12 @@ async function load() {
   } catch { $("sub").textContent = "Abhi koi data nahi. Bot ka pehla round chalne do."; return; }
   botCoins = d.coins.map(c => c.coin);
   const cf = d.config || {};
-  const setting = cf.timeframe ? ` · ${cf.timeframe}, MA ${cf.fast_ma}/${cf.slow_ma}, trend ${cf.trend_filter ? "ON" : "off"}, SL/TP ${cf.stop_loss * 100}/${cf.take_profit * 100}%` : "";
+  const stop = cf.stop_mode === "atr" ? `ATR stop ${cf.atr_stop_mult}x, target ${cf.reward_risk}R`
+    : `SL/TP ${cf.stop_loss * 100}/${cf.take_profit * 100}%`;
+  const risk = cf.risk_per_trade ? `, risk ${cf.risk_per_trade * 100}%/trade` : "";
+  const kill = cf.max_drawdown ? `, kill switch ${cf.max_drawdown * 100}%` : "";
+  const setting = cf.timeframe ? ` · ${cf.timeframe}, MA ${cf.fast_ma}/${cf.slow_ma}, trend ${cf.trend_filter ? "ON" : "off"}, ${stop}${risk}${kill}` : "";
+  $("halted").style.display = d.halted ? "block" : "none";
   $("sub").textContent = d.last_update
     ? `${d.coins.length} coins${setting} · last update ${d.last_update}`
     : "Abhi koi data nahi" + (mode === "backtest" ? ". GitHub Actions se 'backtest' chalao." : ". Bot ka pehla round chalne do.");
@@ -168,8 +178,9 @@ async function load() {
   $("value").textContent = usd(d.value) + " $";
   $("start").textContent = `Shuru: ${usd(d.start_balance)} $`;
   money($("total"), d.total_pnl);
-  $("winrate").textContent = d.win_rate == null ? "Abhi koi trade band nahi hui"
-    : `Win rate ${d.win_rate.toFixed(1)}% · fees ${usd(d.fees)} $`;
+  $("winrate").textContent = (d.win_rate == null ? "Abhi koi trade band nahi hui"
+    : `Win rate ${d.win_rate.toFixed(1)}% · fees ${usd(d.fees)} $`)
+    + (d.max_drawdown != null ? ` · max girawat ${d.max_drawdown.toFixed(1)}%` : "");
 
   $("coins").innerHTML = d.coins.length ? d.coins.map(c => {
     const pct = c.pnl / c.start * 100;

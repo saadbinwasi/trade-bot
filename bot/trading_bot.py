@@ -26,10 +26,18 @@ FAST_MA = 9
 SLOW_MA = 21
 BALANCE_PER_COIN = 100.0  # har coin ko itne nakli USDT (5 coins = 500 total)
 FEE = 0.001               # 0.1% har trade pe
-STOP_LOSS = 0.02          # 2% loss pe nikal jao
-TAKE_PROFIT = 0.04        # 4% profit pe nikal jao
 TREND_FILTER = True       # True: coin EMA(200) se neeche ho to BUY mat karo (girta market)
 TREND_MA = 200
+
+# --- Risk management ---
+STOP_MODE = "fixed"       # "fixed": neeche wale % | "atr": market ki halat (volatility) ke hisaab se
+STOP_LOSS = 0.02          # fixed mode: 2% loss pe nikal jao
+TAKE_PROFIT = 0.04        # fixed mode: 4% profit pe nikal jao
+ATR_PERIOD = 14
+ATR_STOP_MULT = 2.0       # atr mode: stop = buy price - 2 x ATR
+REWARD_RISK = 2.0         # atr mode: target = stop jitna faasla x 2 (upar)
+RISK_PER_TRADE = None     # e.g. 0.01 = har trade mein total account ka max 1% khatre mein. None = poora coin balance
+MAX_DRAWDOWN = None       # e.g. 0.10 = account peak se 10% gire to naye BUY band (kill switch). None = off
 BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
@@ -42,8 +50,10 @@ BINANCE_HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"]
 
 def config():
     return {"coins": COINS, "timeframe": TIMEFRAME, "fast_ma": FAST_MA, "slow_ma": SLOW_MA,
-            "stop_loss": STOP_LOSS, "take_profit": TAKE_PROFIT, "trend_filter": TREND_FILTER,
-            "balance_per_coin": BALANCE_PER_COIN}
+            "stop_mode": STOP_MODE, "stop_loss": STOP_LOSS, "take_profit": TAKE_PROFIT,
+            "atr_stop_mult": ATR_STOP_MULT, "reward_risk": REWARD_RISK,
+            "risk_per_trade": RISK_PER_TRADE, "max_drawdown": MAX_DRAWDOWN,
+            "trend_filter": TREND_FILTER, "balance_per_coin": BALANCE_PER_COIN}
 
 
 def now_local():
@@ -101,6 +111,10 @@ def add_signals(df):
     df["slow"] = df["close"].rolling(SLOW_MA).mean()
     above = df["fast"] > df["slow"]
     prev_above = above.shift(1, fill_value=False)
+    prev_close = df["close"].shift(1)
+    tr = pd.concat([df["high"] - df["low"], (df["high"] - prev_close).abs(),
+                    (df["low"] - prev_close).abs()], axis=1).max(axis=1)
+    df["atr"] = tr.rolling(ATR_PERIOD).mean()
     df["signal"] = 0
     df.loc[above & ~prev_above, "signal"] = 1    # BUY cross
     df.loc[~above & prev_above, "signal"] = -1   # SELL cross
@@ -136,20 +150,26 @@ class CoinAccount:
             self.usdt, self.coin = row["usdt"], row["coin"]
             self.entry, self.entry_usdt = row["entry"], row["entry_usdt"]
             self.last_candle = row["last_candle"]
+            self.stop_price, self.target_price = row["stop_price"], row["target_price"]
+            if self.coin > 0 and self.stop_price is None:   # purani position: fixed % se bana do
+                self.stop_price = self.entry * (1 - STOP_LOSS)
+                self.target_price = self.entry * (1 + TAKE_PROFIT)
         else:
             self.start_balance = BALANCE_PER_COIN
             self.usdt, self.coin = BALANCE_PER_COIN, 0.0
             self.entry, self.entry_usdt = None, None
             self.last_candle = None
+            self.stop_price, self.target_price = None, None
             self.save_state()
 
     def save_state(self, commit=True):
         self.conn.execute(
             """INSERT OR REPLACE INTO state
-               (mode, symbol, start_balance, usdt, coin, entry, entry_usdt, last_candle)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+               (mode, symbol, start_balance, usdt, coin, entry, entry_usdt, last_candle,
+                stop_price, target_price)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (self.mode, self.symbol, self.start_balance, self.usdt, self.coin,
-             self.entry, self.entry_usdt, self.last_candle))
+             self.entry, self.entry_usdt, self.last_candle, self.stop_price, self.target_price))
         if commit:
             self.conn.commit()
 
@@ -161,17 +181,32 @@ class CoinAccount:
             (self.mode, ts(t), self.symbol, side, price, usdt, qty, fee,
              pnl_usdt, pnl_pct, reason))
 
-    def buy(self, price, t, commit=True):
-        if self.coin > 0 or self.usdt <= 0:
+    def buy(self, price, t, atr=None, total_value=None, commit=True):
+        if self.coin > 0 or self.usdt <= 1:
             return
+        # Stop kitna neeche ho?
+        if STOP_MODE == "atr" and atr and atr == atr:          # atr == atr: NaN nahi
+            stop_dist = ATR_STOP_MULT * atr
+            target = price + REWARD_RISK * stop_dist
+        else:
+            stop_dist = STOP_LOSS * price
+            target = price * (1 + TAKE_PROFIT)
+        stop_pct = stop_dist / price
+        # Kitne paise lagayein? (position sizing)
         invest = self.usdt
+        if RISK_PER_TRADE and total_value:
+            invest = min(invest, total_value * RISK_PER_TRADE / stop_pct)
+        if invest < 1:
+            return
         fee = invest * FEE
         self.coin = (invest - fee) / price
         self.entry, self.entry_usdt = price, invest
-        self.usdt = 0.0
+        self.stop_price, self.target_price = price - stop_dist, target
+        self.usdt -= invest
         self.record(t, "BUY", price, invest, self.coin, fee, reason="MA cross")
         self.save_state(commit)
-        log(t, f"{self.name:<4} BUY  @ {price:,.4f}  ({invest:.2f} USDT lagaye)")
+        log(t, f"{self.name:<4} BUY  @ {price:,.4f}  ({invest:.2f} USDT lagaye, "
+               f"stop {self.stop_price:,.4f}, target {self.target_price:,.4f})")
 
     def sell(self, price, t, reason, commit=True):
         if self.coin <= 0:
@@ -183,27 +218,34 @@ class CoinAccount:
         pnl_pct = pnl / self.entry_usdt * 100
         self.trades.append(pnl_pct)
         self.record(t, "SELL", price, back, self.coin, fee, pnl, pnl_pct, reason)
-        self.usdt, self.coin = back, 0.0
+        self.usdt += back
+        self.coin = 0.0
         self.entry, self.entry_usdt = None, None
+        self.stop_price, self.target_price = None, None
         self.save_state(commit)
         log(t, f"{self.name:<4} SELL @ {price:,.4f}  ({reason})  P/L: {pnl:+.2f} USDT ({pnl_pct:+.2f}%)")
 
     def check_exit(self, price, t, commit=True):
         if self.coin > 0:
-            if price <= self.entry * (1 - STOP_LOSS):
+            if price <= self.stop_price:
                 self.sell(price, t, "stop-loss", commit)
-            elif price >= self.entry * (1 + TAKE_PROFIT):
+            elif price >= self.target_price:
                 self.sell(price, t, "take-profit", commit)
 
-    def on_candle(self, row, price, t, commit=True):
-        if row["signal"] == 1:
-            self.buy(price, t, commit)
+    def on_candle(self, row, price, t, total_value=None, halted=False, commit=True):
+        if row["signal"] == 1 and not halted:
+            self.buy(price, t, row.get("atr"), total_value, commit)
         elif row["signal"] == -1:
             self.sell(price, t, "MA cross", commit)
 
     def value(self, price=None):
         price = price if price is not None else self.last_price
         return self.usdt + (self.coin * price if price else 0)
+
+
+def kill_switch(total, peak):
+    """True = account peak se MAX_DRAWDOWN se zyada gir chuka hai -> naye BUY band."""
+    return bool(MAX_DRAWDOWN) and total < peak * (1 - MAX_DRAWDOWN)
 
 
 def save_snapshots(conn, mode, accounts, t):
@@ -216,8 +258,11 @@ def save_snapshots(conn, mode, accounts, t):
 def tick(api, conn, accounts, quiet=False):
     """Ek round. Return: True agar koi nayi candle band hui thi."""
     now = now_local()
-    candles_needed = max(SLOW_MA, TREND_MA * 3 if TREND_FILTER else 0) + 5
+    candles_needed = max(SLOW_MA, ATR_PERIOD, TREND_MA * 3 if TREND_FILTER else 0) + 5
     new_candle = False
+    peak_row = conn.execute("SELECT MAX(value) FROM snapshots WHERE mode = 'paper' AND symbol = ?",
+                            (db.TOTAL,)).fetchone()[0]
+    peak = max(peak_row or 0, sum(a.start_balance for a in accounts))
     for a in accounts:
         try:
             df = add_signals(fetch_candles(api, a.symbol, candles_needed))
@@ -229,7 +274,10 @@ def tick(api, conn, accounts, quiet=False):
         a.check_exit(a.last_price, now)
         if ts(closed["time"]) != a.last_candle:
             a.last_candle = ts(closed["time"])
-            a.on_candle(closed, a.last_price, now)
+            total = sum(x.value() for x in accounts)
+            if kill_switch(total, peak):
+                print(f"KILL SWITCH: account {total:.2f} peak {peak:.2f} se {MAX_DRAWDOWN:.0%} se zyada neeche. Naye BUY band.")
+            a.on_candle(closed, a.last_price, now, total, kill_switch(total, peak))
             a.save_state()
             new_candle = True
     if not any(a.last_price for a in accounts):
@@ -273,17 +321,24 @@ def backtest():
         accounts.append(CoinAccount(conn, "backtest", sym))
 
     times = sorted(set.intersection(*(set(f.index) for f in frames.values())))
+    peak = max_dd = 0.0
     for t in times:
         for a in accounts:
+            a.last_price = frames[a.symbol].at[t, "close"]
+        for a in accounts:
             row = frames[a.symbol].loc[t]
-            a.last_price = row["close"]
             a.check_exit(row["close"], t, commit=False)
-            a.on_candle(row, row["close"], t, commit=False)
+            total = sum(x.value() for x in accounts)
+            a.on_candle(row, row["close"], t, total, kill_switch(total, peak), commit=False)
+        total = sum(x.value() for x in accounts)
+        peak = max(peak, total)
+        max_dd = max(max_dd, 1 - total / peak)
         save_snapshots(conn, "backtest", accounts, t)
     conn.commit()
 
     print("\n================== RESULT ==================")
-    print(f"Period: {times[0]}  ->  {times[-1]}  ({TIMEFRAME})")
+    print(f"Period: {times[0]}  ->  {times[-1]}  ({TIMEFRAME}, stop {STOP_MODE}, "
+          f"risk {RISK_PER_TRADE or 'full'}, kill switch {MAX_DRAWDOWN or 'off'})")
     print(f"{'Coin':<6}{'Shuru':>9}{'Aakhir':>10}{'Bot %':>9}{'Hold %':>9}{'Trades':>8}{'Win %':>8}")
     for a in accounts:
         f = frames[a.symbol]
@@ -296,6 +351,7 @@ def backtest():
     start = sum(a.start_balance for a in accounts)
     end = sum(a.value() for a in accounts)
     print(f"{'TOTAL':<6}{start:>9.2f}{end:>10.2f}{(end / start - 1) * 100:>+9.2f}")
+    print(f"Max drawdown (peak se sabse bari girawat): {max_dd * 100:.1f}%")
     print("============================================")
 
 

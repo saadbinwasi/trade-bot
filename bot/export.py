@@ -9,7 +9,7 @@ import json
 import os
 
 import db
-from trading_bot import config, now_local
+from trading_bot import MAX_DRAWDOWN, config, kill_switch, now_local
 
 OUT_DIR = os.path.join(db.ROOT, "public", "data")
 
@@ -70,12 +70,23 @@ def build_summary(conn, mode):
 
     start = sum(c["start"] for c in coins)
     value = last_total["value"] if last_total else start
+
+    # Max drawdown: account apne peak se sabse zyada kitna gira
+    peak, max_dd = start, 0.0
+    for (v,) in conn.execute("SELECT value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id",
+                             (mode, db.TOTAL)):
+        peak = max(peak, v)
+        max_dd = max(max_dd, 1 - v / peak if peak else 0)
     return {
         "mode": mode, "config": config(), "coins": coins,
         "start_balance": start, "value": value, "total_pnl": value - start,
         "last_update": last_total["time"] if last_total else None,
         "generated_at": now_local().strftime("%Y-%m-%d %H:%M:%S"),
         "fees": totals["fees"],
+        "max_drawdown": max_dd * 100,
+        "drawdown_now": (1 - value / peak) * 100 if peak else 0,
+        "halted": mode == "paper" and kill_switch(value, peak),
+        "kill_switch_at": MAX_DRAWDOWN * 100 if MAX_DRAWDOWN else None,
         "win_rate": (totals["wins"] / totals["sells"] * 100) if totals["sells"] else None,
         "today": today_row, "daily": daily, "values": values, "recent": recent,
     }

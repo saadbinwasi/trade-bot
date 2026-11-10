@@ -23,8 +23,10 @@ def connect():
         cols = _columns(conn, "state")
         if "symbol" not in cols:
             conn.execute("DROP TABLE state")
-        elif "last_candle" not in cols:
-            conn.execute("ALTER TABLE state ADD COLUMN last_candle TEXT")
+        else:
+            for col in ("last_candle", "stop_price", "target_price"):
+                if col not in cols:
+                    conn.execute(f"ALTER TABLE state ADD COLUMN {col} {'TEXT' if col == 'last_candle' else 'REAL'}")
     if "snapshots" in tables and "symbol" not in _columns(conn, "snapshots"):
         conn.execute("ALTER TABLE snapshots ADD COLUMN symbol TEXT NOT NULL DEFAULT 'ALL'")
     conn.commit()
@@ -62,6 +64,8 @@ def connect():
             entry         REAL,
             entry_usdt    REAL,
             last_candle   TEXT,                 -- aakhri candle jis pe signal check hua
+            stop_price    REAL,                 -- is price pe stop-loss lagega
+            target_price  REAL,                 -- is price pe take-profit lagega
             PRIMARY KEY (mode, symbol)
         );
         CREATE INDEX IF NOT EXISTS idx_trades_mode_time ON trades(mode, time);
