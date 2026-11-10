@@ -1,0 +1,95 @@
+"""
+Database se dashboard ke liye JSON banata hai: public/data/paper.json aur backtest.json
+GitHub Actions har tick ke baad yeh chalata hai, phir Vercel naya data dikhata hai.
+
+  python bot/export.py
+"""
+
+import json
+import os
+
+import db
+from trading_bot import config, now_local
+
+OUT_DIR = os.path.join(db.ROOT, "public", "data")
+
+
+def build_summary(conn, mode):
+    q = lambda sql, *a: [dict(r) for r in conn.execute(sql, a)]
+
+    coins = []
+    for s in q("SELECT * FROM state WHERE mode = ? ORDER BY symbol", mode):
+        last = conn.execute(
+            "SELECT * FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id DESC LIMIT 1",
+            (mode, s["symbol"])).fetchone()
+        t = conn.execute(
+            """SELECT COUNT(*) AS sells, SUM(pnl_usdt > 0) AS wins
+               FROM trades WHERE mode = ? AND symbol = ? AND side = 'SELL'""",
+            (mode, s["symbol"])).fetchone()
+        value = last["value"] if last else s["usdt"]
+        coins.append({
+            "symbol": s["symbol"], "coin": s["symbol"].split("/")[0],
+            "start": s["start_balance"], "value": value, "pnl": value - s["start_balance"],
+            "price": last["price"] if last else None,
+            "in_position": s["coin"] > 0, "entry": s["entry"],
+            "trades": t["sells"], "win_rate": (t["wins"] / t["sells"] * 100) if t["sells"] else None,
+        })
+
+    last_total = conn.execute(
+        "SELECT * FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id DESC LIMIT 1",
+        (mode, db.TOTAL)).fetchone()
+
+    daily = q(
+        """SELECT substr(time, 1, 10)                                   AS day,
+                  SUM(CASE WHEN side = 'BUY'  THEN usdt ELSE 0 END)     AS invested,
+                  SUM(CASE WHEN side = 'SELL' THEN pnl_usdt ELSE 0 END) AS profit,
+                  SUM(fee)                                              AS fees,
+                  SUM(side = 'BUY')                                     AS buys,
+                  SUM(side = 'SELL' AND pnl_usdt > 0)                   AS wins,
+                  SUM(side = 'SELL' AND pnl_usdt <= 0)                  AS losses
+           FROM trades WHERE mode = ? GROUP BY day ORDER BY day DESC""", mode)
+
+    values = q(
+        """SELECT substr(s.time, 1, 10) AS day, s.value
+           FROM snapshots s
+           JOIN (SELECT MAX(id) AS id FROM snapshots WHERE mode = ? AND symbol = ?
+                 GROUP BY substr(time, 1, 10)) m ON s.id = m.id
+           ORDER BY day""", mode, db.TOTAL)
+
+    recent = q("SELECT * FROM trades WHERE mode = ? ORDER BY id DESC LIMIT 30", mode)
+    totals = conn.execute(
+        """SELECT COALESCE(SUM(fee), 0) AS fees, SUM(side='SELL' AND pnl_usdt > 0) AS wins,
+                  SUM(side='SELL') AS sells FROM trades WHERE mode = ?""", (mode,)).fetchone()
+
+    if mode == "paper":
+        today = now_local().strftime("%Y-%m-%d")
+    else:
+        today = last_total["time"][:10] if last_total else None
+    today_row = next((d for d in daily if d["day"] == today), None) or {
+        "day": today, "invested": 0, "profit": 0, "fees": 0, "buys": 0, "wins": 0, "losses": 0}
+
+    start = sum(c["start"] for c in coins)
+    value = last_total["value"] if last_total else start
+    return {
+        "mode": mode, "config": config(), "coins": coins,
+        "start_balance": start, "value": value, "total_pnl": value - start,
+        "last_update": last_total["time"] if last_total else None,
+        "generated_at": now_local().strftime("%Y-%m-%d %H:%M:%S"),
+        "fees": totals["fees"],
+        "win_rate": (totals["wins"] / totals["sells"] * 100) if totals["sells"] else None,
+        "today": today_row, "daily": daily, "values": values, "recent": recent,
+    }
+
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    conn = db.connect()
+    for mode in ("paper", "backtest"):
+        path = os.path.join(OUT_DIR, f"{mode}.json")
+        with open(path, "w") as f:
+            json.dump(build_summary(conn, mode), f, separators=(",", ":"))
+        print(f"Likha: {os.path.relpath(path, db.ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

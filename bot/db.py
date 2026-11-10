@@ -1,0 +1,77 @@
+"""SQLite database helpers (bot, export aur local dashboard sab isko use karte hain)."""
+
+import os
+import sqlite3
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(ROOT, "data", "trades.db")
+TOTAL = "ALL"   # snapshots mein poore account ki value is naam se save hoti hai
+
+
+def _columns(conn, table):
+    return [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+
+
+def connect():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+
+    # Purane database ko naye format mein badlo
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    if "state" in tables:
+        cols = _columns(conn, "state")
+        if "symbol" not in cols:
+            conn.execute("DROP TABLE state")
+        elif "last_candle" not in cols:
+            conn.execute("ALTER TABLE state ADD COLUMN last_candle TEXT")
+    if "snapshots" in tables and "symbol" not in _columns(conn, "snapshots"):
+        conn.execute("ALTER TABLE snapshots ADD COLUMN symbol TEXT NOT NULL DEFAULT 'ALL'")
+    conn.commit()
+
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS trades (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            mode        TEXT NOT NULL,          -- 'paper' ya 'backtest'
+            time        TEXT NOT NULL,          -- 'YYYY-MM-DD HH:MM:SS'
+            symbol      TEXT NOT NULL,          -- 'BTC/USDT'
+            side        TEXT NOT NULL,          -- 'BUY' ya 'SELL'
+            price       REAL NOT NULL,
+            usdt        REAL NOT NULL,          -- BUY: kitne lagaye, SELL: kitne wapas aaye
+            qty         REAL NOT NULL,
+            fee         REAL NOT NULL,
+            pnl_usdt    REAL,                   -- sirf SELL pe
+            pnl_pct     REAL,
+            reason      TEXT
+        );
+        CREATE TABLE IF NOT EXISTS snapshots (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            mode        TEXT NOT NULL,
+            time        TEXT NOT NULL,
+            price       REAL NOT NULL,
+            value       REAL NOT NULL,
+            symbol      TEXT NOT NULL DEFAULT 'ALL'   -- coin, ya 'ALL' = poora account
+        );
+        CREATE TABLE IF NOT EXISTS state (
+            mode          TEXT NOT NULL,
+            symbol        TEXT NOT NULL,
+            start_balance REAL NOT NULL,
+            usdt          REAL NOT NULL,
+            coin          REAL NOT NULL,
+            entry         REAL,
+            entry_usdt    REAL,
+            last_candle   TEXT,                 -- aakhri candle jis pe signal check hua
+            PRIMARY KEY (mode, symbol)
+        );
+        CREATE INDEX IF NOT EXISTS idx_trades_mode_time ON trades(mode, time);
+        CREATE INDEX IF NOT EXISTS idx_snap_mode_sym ON snapshots(mode, symbol, id);
+        """
+    )
+    return conn
+
+
+def reset_mode(conn, mode):
+    for table in ("trades", "snapshots", "state"):
+        conn.execute(f"DELETE FROM {table} WHERE mode = ?", (mode,))
+    conn.commit()
