@@ -267,7 +267,7 @@ function drawChart(series, start) {
     <text class="xlab" x="${L}" y="${H - 4}">${esc(lab(series[0]))}</text>
     <text class="xlab" x="${W}" y="${H - 4}" text-anchor="end">${esc(lab(last))}</text>
   </svg>`;
-  $("chartMeta").textContent = `Patli line shuru ki raqam ${money(start)}. Abhi ${money(last.value - start, true)}.`;
+  $("chartMeta").textContent = `Patli line shuru ki raqam ${money(start)}. Abhi ${money(last.value)} (${money(last.value - start, true)}).`;
 }
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => lastSeries && drawChart(lastSeries, lastStart), 150); });
 
