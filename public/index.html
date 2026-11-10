@@ -3,280 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>Trading Bot Dashboard</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<title>Trade board: paper trading bot</title>
+<meta name="description" content="Ek paper trading bot ka live board: account value, paanch coins, market rates aur har trade ka hisaab.">
+<link rel="preload" href="fonts/chivo-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/chivo-mono-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  /* ---------- Tokens: primitives ---------- */
-  :root {
-    --gray-950: #0e1116; --gray-900: #161b22; --gray-850: #1c2229; --gray-800: #262d36;
-    --gray-600: #484f58; --gray-400: #8b949e; --gray-100: #e6edf3;
-    --green-500: #3fb950; --red-400: #ff7b72; --red-500: #f85149;
-    --amber-500: #d29922; --blue-400: #58a6ff;
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 2/3, seed paper-trading-crypto-bot-dashboard-0eb8·5080dc11·2026-11-10·r0) · redesign: full
+ * nav: a top bar, the wordmark and a two-cell mode set · signature: the coin board, five coins as departure rows on the ink band · states: loading, empty, error, full · wayfind: platform
+ * axes: light/mono/cool · posture: committed · contrast: pass · data: the bot's own · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: P, a dashboard argues little; the board leads with stop and target beside each price so the risk is read before the profit */
+/* Hallmark · dropped https://cdn.jsdelivr.net/npm/chart.js · data-viz asks for inline SVG drawn for the data, and the CDN chart failed to load on the old board */
+/* Hallmark · reworded "Trading Bot Dashboard" to "Trade board", "Bot ke coins" to "Coin board" (id h-coins now h-board), "Live market" to "Market rates" · the board metaphor of the Wayfind theme; the HOLD and WAIT legend moved into the board's hint line */
+/* Hallmark · dismissed F4 · "Live paper" and "Backtest" are one two-cell choice set, not two primary actions; only the chosen cell fills */
+/* Hallmark · Chivo Mono self-hosted from @fontsource (OFL-1.1) so the board never falls back when Google Fonts is slow */
+@import url("./tokens.css");
+@import url("./base.css");
 
-    /* ---------- Tokens: semantic roles (components sirf yeh use karte hain) ---------- */
-    --color-bg: var(--gray-950);
-    --color-surface: var(--gray-900);
-    --color-surface-raised: var(--gray-850);
-    --color-border: var(--gray-800);
-    --color-border-strong: var(--gray-600);
-    --color-text: var(--gray-100);
-    --color-text-muted: var(--gray-400);
-    --color-positive: var(--green-500);
-    --color-negative: var(--red-500);
-    --color-negative-on-tint: var(--red-400);
-    --color-highlight: var(--amber-500);
-    --color-info: var(--blue-400);
-    --color-focus: var(--blue-400);
+@font-face { font-family: "Chivo Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/chivo-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chivo Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/chivo-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chivo Mono"; font-style: normal; font-weight: 800; font-display: swap; src: url("fonts/chivo-mono-latin-800-normal.woff2") format("woff2"); }
 
-    --radius-sm: 6px; --radius-md: 10px;
-    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+:root {
+  --text-figure: clamp(2.75rem, 6vw, 4.5rem);
+}
 
-    /* Type scale (rem, unitless line-height) */
-    --text-caption: 0.75rem;  /* 12px */
-    --text-ui: 0.875rem;      /* 14px */
-    --text-body: 1rem;        /* 16px */
-    --text-value: 1.5rem;     /* 24px */
-    --text-title: 1.375rem;   /* 22px */
-  }
+body { font-variant-numeric: tabular-nums; }
+.container { padding-block: var(--space-lg) var(--space-2xl); }
+.container:first-child { padding-block-end: 0; }
 
-  * { box-sizing: border-box; }
-  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-  body {
-    margin: 0; background: var(--color-bg); color: var(--color-text);
-    font: var(--text-ui)/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: var(--space-6) var(--space-4) 48px; }
-  .tnum { font-variant-numeric: tabular-nums; }
-  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pos { color: var(--color-positive); } .neg { color: var(--color-negative); }
-  .muted { color: var(--color-text-muted); }
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* ---------- Top bar ---------- */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md);
+       padding-bottom: var(--space-md); border-bottom: var(--rule-bar) solid var(--color-ink); }
+.wordmark { font-size: var(--text-lg); letter-spacing: var(--tracking-display); max-width: none; }
+.bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.live { font-size: var(--text-sm); font-weight: 500; color: var(--color-accent); }
+.live.stale { color: var(--color-error); }
+.live a { color: inherit; }
 
-  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
+.cells { display: inline-flex; border: var(--rule-bar) solid var(--color-ink); }
+.cells button { min-height: 40px; padding: 0 var(--space-md); border: 0; background: var(--color-paper-3); color: var(--color-ink);
+                font-weight: 500; font-size: var(--text-sm); cursor: pointer; transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1); }
+.cells button + button { border-inline-start: var(--rule-bar) solid var(--color-ink); }
+.cells button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+@media (hover: hover) { .cells button[aria-pressed="false"]:hover { background: var(--color-paper-2); } }
+.cells button:active { background: var(--color-ink-2); color: var(--color-paper); }
+.cells button:disabled { opacity: 0.55; cursor: not-allowed; }
+.cells button:focus-visible { outline-offset: -6px; outline-color: var(--color-accent); }
+.cells button[aria-pressed="true"]:focus-visible { outline-color: var(--color-accent-2); }
 
-  /* ---------- Header ---------- */
-  header { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-6); }
-  h1 { font-size: var(--text-title); line-height: 1.2; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
-  .setting { color: var(--color-text-muted); font-size: var(--text-caption); margin-top: var(--space-1); max-width: 62ch; }
-  .health { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2);
-            font-size: var(--text-caption); padding: 2px 10px; border-radius: 99px; border: 1px solid var(--color-border); }
-  .health .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-  .health.ok { color: var(--color-positive); }
-  .health.stale { color: var(--color-highlight); border-color: var(--color-highlight); }
-  .health a { color: inherit; }
+/* ---------- Kill switch ---------- */
+.halt { display: none; margin-top: var(--space-lg); border: var(--rule-bar) solid var(--color-error); background: var(--color-paper-3); padding: var(--space-md); }
+.halt.show { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-md); align-items: start; }
+.halt-plate { background: var(--color-error); color: var(--color-accent-ink); font-weight: 800; padding: var(--space-2xs) var(--space-xs); font-size: var(--text-sm); }
+.halt p { font-size: var(--text-sm); }
 
-  .modes { display: flex; padding: 3px; gap: 3px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-  .modes button {
-    font: inherit; font-weight: 500; color: var(--color-text-muted); background: transparent; border: 0;
-    padding: 6px 14px; min-height: 36px; border-radius: var(--radius-sm); cursor: pointer;
-    transition: background-color 150ms ease-out, color 150ms ease-out;
-  }
-  .modes button[aria-pressed="true"] { background: var(--color-text); color: var(--color-bg); }
-  @media (hover: hover) { .modes button[aria-pressed="false"]:hover { background: var(--color-surface-raised); color: var(--color-text); } }
-  @media (prefers-reduced-motion: no-preference) {
-    .modes button { transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out; }
-    .modes button:not(:disabled):active { scale: 0.96; }
-  }
+/* ---------- Account: figure + chart ---------- */
+.account { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap-columns); margin-top: var(--space-xl); }
+.sign { border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: flex; flex-direction: column; }
+.sign-head { padding: var(--space-md) var(--space-md) 0; font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); letter-spacing: 0; }
+.figure-big { padding: var(--space-xs) var(--space-md) var(--space-md); font-size: var(--text-figure); font-weight: 800; line-height: 1; letter-spacing: var(--tracking-display); }
+.figure-sub { padding: 0 var(--space-md) var(--space-md); font-size: var(--text-sm); }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: auto 0 0; border-top: var(--rule-bar) solid var(--color-ink); }
+.stat { padding: var(--space-sm) var(--space-md); min-width: 0; }
+.stat:nth-child(odd) { border-inline-end: var(--rule-hair) solid var(--color-rule); }
+.stat:nth-child(n+3) { border-top: var(--rule-hair) solid var(--color-rule); }
+.stat dt { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+.stat dd { margin: var(--space-3xs) 0 0; font-weight: 800; font-size: var(--text-lg); }
+.stat .note { display: block; font-weight: 400; font-size: var(--text-xs); color: var(--color-muted); }
+.up { color: var(--color-success); } .down { color: var(--color-error); }
 
-  /* ---------- Cards ---------- */
-  .grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
-  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; }
-  .card.today { border-color: var(--color-highlight); }
-  .label { color: var(--color-text-muted); font-size: var(--text-caption); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
-  .value { font-size: var(--text-value); line-height: 1.2; font-weight: 600; margin-top: var(--space-1); }
-  .sub { color: var(--color-text-muted); font-size: var(--text-caption); margin-top: var(--space-1); }
+.chart { border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: flex; flex-direction: column; min-height: 320px; }
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs); padding: var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.chart-head h2 { font-size: var(--text-md); letter-spacing: 0; }
+.chart-meta { font-size: var(--text-xs); color: var(--color-muted); }
+.chart-body { flex: 1; position: relative; padding: var(--space-md); min-height: 240px; }
+.chart-body svg { width: 100%; height: 100%; overflow: visible; }
+.chart-body .grid line { stroke: var(--color-rule); stroke-width: 1; }
+.chart-body .grid text, .chart-body .xlab { fill: var(--color-muted); font-size: var(--text-xs); font-family: var(--font-body); }
+.chart-body .ref { stroke: var(--color-muted); stroke-width: 1; }
+.chart-body .series { fill: none; stroke: var(--color-accent); stroke-width: 2; }
+.chart-body .fill { fill: var(--color-accent); opacity: 0.08; }
+.chart-body .dot { fill: var(--color-accent); }
 
-  .banner { display: none; gap: var(--space-3); align-items: flex-start; border: 1px solid var(--color-negative); background: var(--color-surface);
-            border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
-  .banner.show { display: flex; }
+/* ---------- Ink band: the coin board ---------- */
+.band { margin-top: var(--space-2xl); background: var(--color-ink); color: var(--color-paper); }
+.band .container { padding-block: var(--space-xl); }
+.band-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.band h2 { font-size: var(--text-2xl); }
+.band .hint { font-size: var(--text-sm); color: var(--color-rule); max-width: 52ch; }
+.board { width: 100%; border-collapse: collapse; }
+.board th { text-align: start; font-size: var(--text-sm); font-weight: 500; color: var(--color-rule); padding: var(--space-xs) var(--space-sm); border-bottom: var(--rule-bar) solid var(--color-paper); }
+.board td { padding: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-ink-rule); vertical-align: middle; }
+.board th:first-child, .board td:first-child { padding-inline-start: 0; }
+.board th:last-child, .board td:last-child { padding-inline-end: 0; }
+.board .r { text-align: end; }
+.board .coin { font-weight: 800; font-size: var(--text-xl); }
+.board .amber { color: var(--color-accent-2); font-weight: 800; font-size: var(--text-xl); }
+.board .small { display: block; font-size: var(--text-xs); color: var(--color-rule); font-weight: 400; }
+.state { display: inline-block; font-size: var(--text-sm); font-weight: 800; padding: var(--space-3xs) var(--space-xs); border: var(--rule-bar) solid var(--color-paper); }
+.state.hold { background: var(--color-accent-2); color: var(--color-ink); border-color: var(--color-accent-2); }
+.state.wait { color: var(--color-paper); }
+.track { position: relative; height: 8px; min-width: 120px; background: var(--color-ink-rule); margin-top: var(--space-xs); }
+.track .entry { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--color-rule); }
+.track .now { position: absolute; top: -4px; width: 16px; height: 16px; transform: translateX(-50%); background: var(--color-accent-2); border: var(--rule-bar) solid var(--color-ink); }
 
-  section { margin-top: var(--space-8); }
-  h2 { font-size: var(--text-ui); line-height: 1.3; margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-2);
-       justify-content: space-between; align-items: baseline; }
-  h2 .meta { font-weight: 400; color: var(--color-text-muted); font-size: var(--text-caption); }
+/* ---------- Tables on paper ---------- */
+.two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap-columns); margin-top: var(--space-2xl); }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-xs); margin-bottom: var(--space-sm); }
+.section-head h2 { font-size: var(--text-xl); }
+.meta { font-size: var(--text-xs); color: var(--color-muted); }
+.meta.err { color: var(--color-error); }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); text-align: end; padding: var(--space-xs) var(--space-sm); border-bottom: var(--rule-bar) solid var(--color-ink); white-space: nowrap; }
+.tbl td { padding: var(--space-sm); text-align: end; border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); white-space: nowrap; }
+.tbl th:first-child, .tbl td:first-child { text-align: start; padding-inline-start: 0; }
+.tbl th:last-child, .tbl td:last-child { padding-inline-end: 0; }
+.tbl td.name { font-weight: 800; }
+.mine { font-size: var(--text-xs); font-weight: 500; color: var(--color-accent); margin-inline-start: var(--space-xs); }
+@media (hover: hover) { .tbl tbody tr:hover td { background: var(--color-paper-2); } }
+.side { display: block; font-weight: 800; }
+.side.sell { color: var(--color-error); } .side.buy { color: var(--color-success); }
 
-  /* Coin cards */
-  .coins { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
-  .coin-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
-  .coin-name { font-weight: 600; font-size: var(--text-body); }
-  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-caption); font-weight: 600; padding: 2px 8px;
-         border-radius: 99px; white-space: nowrap; border: 1px solid transparent; }
-  .tag.hold { color: var(--color-positive); background: color-mix(in srgb, var(--color-positive) 12%, transparent); }
-  .tag.wait { color: var(--color-text-muted); border-color: var(--color-border); }
-  .tag.buy { color: var(--color-positive); background: color-mix(in srgb, var(--color-positive) 10%, transparent); }
-  .tag.sell { color: var(--color-negative-on-tint); background: color-mix(in srgb, var(--color-negative) 10%, transparent); }
-  .tag.bot { color: var(--color-info); border-color: color-mix(in srgb, var(--color-info) 45%, transparent); font-weight: 500; }
+.empty { padding: var(--space-lg) 0; text-align: start; white-space: normal; }
+.tbl td.empty { text-align: start; white-space: normal; }
+.empty b { display: block; font-weight: 800; }
+.empty span { display: block; margin-top: var(--space-2xs); color: var(--color-muted); font-size: var(--text-sm); max-width: 60ch; }
+.board .empty span { color: var(--color-rule); }
+.skel { display: block; height: 14px; background: var(--color-paper-2); max-width: 60%; }
+.skel.tall { height: 48px; }
+.band .skel { background: var(--color-ink-2); color: var(--color-paper); }
 
-  .range { margin-top: var(--space-3); }
-  .range-track { position: relative; height: 6px; border-radius: 3px;
-                 background: linear-gradient(90deg, color-mix(in srgb, var(--color-negative) 55%, transparent), var(--color-border) 50%, color-mix(in srgb, var(--color-positive) 55%, transparent)); }
-  .range-entry { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--color-text-muted); }
-  .range-now { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
-               background: var(--color-text); border: 2px solid var(--color-surface); }
-  .range-legend { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-2); font-size: var(--text-caption); margin-top: 6px; }
+/* Settings and how it works */
+.facts { border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
+.facts dl { margin: 0; }
+.facts .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.facts .row:last-child { border-bottom: 0; }
+.facts dt { color: var(--color-muted); }
+.facts dd { margin: 0; font-weight: 800; text-align: end; }
+.how { margin-top: var(--space-lg); }
+.how summary { cursor: pointer; font-weight: 800; font-size: var(--text-sm); padding: var(--space-xs) 0; text-decoration: underline; text-underline-offset: 0.2em; }
+@media (hover: hover) { .how summary:hover { color: var(--color-accent); } }
+.how ol { margin: var(--space-sm) 0 0; padding-inline-start: var(--space-lg); font-size: var(--text-sm); }
+.how li + li { margin-top: var(--space-xs); }
 
-  /* ---------- Tables ---------- */
-  .table-card { padding: 0; overflow: hidden; }
-  .scroller { overflow-x: auto; overscroll-behavior-x: contain;
-    /* Scroll shadow: jab side mein aur content ho to kinara dhundla dikhta hai */
-    background:
-      linear-gradient(90deg, var(--color-surface) 30%, transparent) left / 32px 100% no-repeat local,
-      linear-gradient(270deg, var(--color-surface) 30%, transparent) right / 32px 100% no-repeat local,
-      linear-gradient(90deg, rgb(0 0 0 / 0.6), transparent) left / 16px 100% no-repeat scroll,
-      linear-gradient(270deg, rgb(0 0 0 / 0.6), transparent) right / 16px 100% no-repeat scroll,
-      var(--color-surface);
-  }
-  .scroll-hint { display: none; font-size: var(--text-caption); color: var(--color-text-muted); padding: var(--space-2) var(--space-4) 0; }
-  .table-card.overflowing .scroll-hint { display: block; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: end; padding: 10px var(--space-4); border-bottom: 1px solid var(--color-border); white-space: nowrap; }
-  th:first-child, td:first-child { text-align: start; }
-  th { color: var(--color-text-muted); font-weight: 500; font-size: var(--text-caption); }
-  tbody tr:last-child td { border-bottom: 0; }
-  @media (hover: hover) { tbody tr:hover td { background: var(--color-surface-raised); } }
-  td.coin { font-weight: 600; }
-  .empty, td.empty { padding: var(--space-6) var(--space-4); text-align: center; white-space: normal; }
-  .empty strong { display: block; color: var(--color-text); font-weight: 500; }
-  .empty span { color: var(--color-text-muted); font-size: var(--text-caption); }
+.full { margin-top: var(--space-2xl); }
+footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top: var(--rule-bar) solid var(--color-ink); font-size: var(--text-xs); color: var(--color-muted); }
 
-  .chart-card { height: 280px; }
-
-  details { margin-top: var(--space-8); }
-  summary { cursor: pointer; font-weight: 500; padding: var(--space-2) 0; }
-  details ol { margin: var(--space-2) 0 0; padding-inline-start: 1.25em; color: var(--color-text-muted); max-width: 70ch; }
-  details li { margin-bottom: var(--space-2); }
-  details b { color: var(--color-text); font-weight: 500; }
-  footer { margin-top: var(--space-6); color: var(--color-text-muted); font-size: var(--text-caption); max-width: 75ch; }
+/* ---------- Narrow screens: rows become labelled blocks ---------- */
+@media (max-width: 60rem) {
+  .account, .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
+  .stack tr { padding: var(--space-sm) 0; border-bottom: var(--rule-hair) solid var(--color-rule); }
+  .board.stack tr { border-bottom-color: var(--color-ink-rule); }
+  .stack td, .tbl.stack td, .board.stack td { display: flex; justify-content: space-between; gap: var(--space-md); border: 0; padding: var(--space-3xs) 0; text-align: end; white-space: normal; }
+  .stack td::before { content: attr(data-label); font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); text-align: start; flex: none; }
+  .board.stack td::before { color: var(--color-rule); }
+  .stack td:first-child { padding-bottom: var(--space-xs); }
+  .stack td:first-child::before, .stack td.empty::before { content: none; }
+  .stack td.empty { display: block; text-align: start; }
+  .board.stack td > div { flex: 1; min-width: 0; }
+  .track { min-width: 0; width: 100%; }
+}
 </style>
 </head>
 <body>
-<main class="wrap">
-  <header>
-    <div>
-      <h1>Trading Bot Dashboard</h1>
-      <p class="setting" id="setting">Data aa raha hai…</p>
-      <p class="health" id="health" hidden><span class="dot" aria-hidden="true"></span><span id="healthText"></span></p>
-    </div>
-    <div class="modes" role="group" aria-label="Data dikhao">
-      <button type="button" data-mode="paper" aria-pressed="true">Live (paper)</button>
-      <button type="button" data-mode="backtest" aria-pressed="false">Backtest</button>
+<div class="container">
+  <header class="bar">
+    <h1 class="wordmark">Trade board</h1>
+    <div class="bar-right">
+      <p class="live" id="health" aria-live="polite"><span id="healthText">Bot ka status aa raha hai…</span></p>
+      <div class="cells" role="group" aria-label="Data dikhao">
+        <button type="button" data-mode="paper" aria-pressed="true">Live paper</button>
+        <button type="button" data-mode="backtest" aria-pressed="false">Backtest</button>
+      </div>
     </div>
   </header>
 
-  <div class="banner" id="halted" role="status">
-    <span aria-hidden="true">🛑</span>
-    <div><b>Kill switch on hai.</b> Account apne peak se <span id="haltedPct">10</span>% se zyada gir gaya, is liye bot naye BUY nahi kar raha.
-      Khuli positions apne stop ya target pe band hongi. Dobara shuru karne ke liye GitHub Actions se <code>reset</code> chalao.</div>
+  <div class="halt" id="halted" role="status">
+    <span class="halt-plate">Kill switch</span>
+    <p>Account apne sabse unche level se <span id="haltedPct">10</span>% se zyada gir gaya, is liye bot naye buy nahi kar raha. Khuli positions apne stop ya target pe band hongi. Dobara shuru karne ke liye GitHub Actions se reset chalao.</p>
   </div>
 
-  <div class="grid" aria-label="Khulasa">
-    <div class="card today"><div class="label" id="todayLabel">Aaj ka profit</div><div class="value num" id="todayProfit">–</div><div class="sub" id="todayTrades"></div></div>
-    <div class="card today"><div class="label">Aaj lagaye</div><div class="value num" id="todayInvested">–</div><div class="sub num" id="todayFees"></div></div>
-    <div class="card"><div class="label">Total account</div><div class="value num" id="value">–</div><div class="sub num" id="start"></div></div>
-    <div class="card"><div class="label">Total profit / loss</div><div class="value num" id="total">–</div><div class="sub" id="winrate"></div></div>
+  <noscript><p class="meta err">Yeh board JavaScript se data laata hai. Browser mein JavaScript on karo.</p></noscript>
+
+  <main>
+    <div class="account">
+      <section class="sign" aria-labelledby="h-account" aria-busy="true" id="accountBox">
+        <h2 class="sign-head" id="h-account">Total account</h2>
+        <p class="figure-big" id="value"><span class="skel tall"></span></p>
+        <p class="figure-sub" id="start">Shuru ki raqam aa rahi hai…</p>
+        <dl class="stats">
+          <div class="stat"><dt>Total profit ya loss</dt><dd id="total">0</dd></div>
+          <div class="stat"><dt id="todayLabel">Aaj ka profit</dt><dd id="todayProfit">0</dd><dd class="note" id="todayTrades"></dd></div>
+          <div class="stat"><dt>Aaj lagaye</dt><dd id="todayInvested">0</dd><dd class="note" id="todayFees"></dd></div>
+          <div class="stat"><dt>Sabse bari girawat</dt><dd id="drawdown">0</dd><dd class="note" id="winrate"></dd></div>
+        </dl>
+      </section>
+
+      <section class="chart" aria-labelledby="h-chart">
+        <div class="chart-head">
+          <h2 id="h-chart">Account value</h2>
+          <span class="chart-meta" id="chartMeta">Chart ka data aa raha hai…</span>
+        </div>
+        <div class="chart-body" id="chart" role="img" aria-label="Account value ka chart"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<section class="band" aria-labelledby="h-board">
+  <div class="container">
+    <div class="band-head">
+      <h2 id="h-board">Coin board</h2>
+      <p class="hint">Hold: coin khareeda hua hai. Wait: bot signal ka intezar kar raha hai. Girte market mein wait normal hai.</p>
+    </div>
+    <table class="board stack">
+      <thead><tr><th scope="col">Coin</th><th scope="col">Halat</th><th scope="col" class="r">Price abhi</th><th scope="col">Stop se target tak</th><th scope="col" class="r">Profit ya loss</th><th scope="col" class="r">Trades</th></tr></thead>
+      <tbody id="coins"><tr><td colspan="6"><span class="skel"></span></td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<div class="container">
+  <div class="two">
+    <section aria-labelledby="h-market">
+      <div class="section-head"><h2 id="h-market">Market rates</h2><span class="meta" id="mktTime" role="status">Rates aa rahe hain…</span></div>
+      <table class="tbl stack">
+        <thead><tr><th scope="col">Coin</th><th scope="col">Price</th><th scope="col">24 ghante</th><th scope="col">Low</th><th scope="col">High</th><th scope="col">Volume</th></tr></thead>
+        <tbody id="market"><tr><td colspan="6"><span class="skel"></span></td></tr></tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="h-settings">
+      <div class="section-head"><h2 id="h-settings">Bot ki settings</h2></div>
+      <div class="facts"><dl id="setting"><div class="row"><dt>Settings</dt><dd>aa rahi hain…</dd></div></dl></div>
+      <details class="how">
+        <summary>Yeh bot kaise kaam karta hai</summary>
+        <ol>
+          <li>Har ghante GitHub Actions bot ko jagata hai. Bot Binance se paanch coins ki 4 ghante wali candles leta hai.</li>
+          <li>Pehle hifazat: price stop tak gira ya target tak pahuncha, to bot coin bech deta hai.</li>
+          <li>Phir signal: tez average (9) dheeme average (21) ko neeche se upar kaate aur coin girte trend mein na ho, to buy. Ulta kaate to sell.</li>
+          <li>Bot itna hi lagata hai ke stop lagne pe account ka sirf 0.5% jaye.</li>
+          <li>Account 10% gire to kill switch naye buy band kar deta hai.</li>
+        </ol>
+      </details>
+    </section>
   </div>
 
-  <section aria-labelledby="h-coins">
-    <h2 id="h-coins">Bot ke coins <span class="meta">HOLD = coin khareeda hua hai · WAIT = signal ka intezar</span></h2>
-    <div class="grid coins" id="coins"></div>
+  <section class="full" aria-labelledby="h-daily">
+    <div class="section-head"><h2 id="h-daily">Rozana hisaab</h2></div>
+    <table class="tbl stack">
+      <thead><tr><th scope="col">Din</th><th scope="col">Lagaye</th><th scope="col">Profit ya loss</th><th scope="col">Fees</th><th scope="col">Trades</th><th scope="col">Jeete aur haare</th></tr></thead>
+      <tbody id="daily"><tr><td colspan="6"><span class="skel"></span></td></tr></tbody>
+    </table>
   </section>
 
-  <section aria-labelledby="h-chart">
-    <h2 id="h-chart">Account value <span class="meta" id="chartMeta"></span></h2>
-    <div class="card chart-card"><canvas id="chart" role="img" aria-label="Account value ka chart"></canvas></div>
+  <section class="full" aria-labelledby="h-trades">
+    <div class="section-head"><h2 id="h-trades">Aakhri trades</h2></div>
+    <table class="tbl stack">
+      <thead><tr><th scope="col">Waqt</th><th scope="col">Coin</th><th scope="col">Kaam</th><th scope="col">Price</th><th scope="col">Raqam</th><th scope="col">Profit ya loss</th><th scope="col">Wajah</th></tr></thead>
+      <tbody id="recent"><tr><td colspan="7"><span class="skel"></span></td></tr></tbody>
+    </table>
   </section>
 
-  <section aria-labelledby="h-market">
-    <h2 id="h-market">Live market <span class="meta" id="mktTime" role="status"></span></h2>
-    <div class="card table-card" data-scroll>
-      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
-      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-market">
-        <table>
-          <thead><tr><th scope="col">Coin</th><th scope="col">Price</th><th scope="col">24h</th><th scope="col">24h low</th><th scope="col">24h high</th><th scope="col">Volume (24h)</th></tr></thead>
-          <tbody id="market"><tr><td colspan="6" class="empty"><span>Rates aa rahe hain…</span></td></tr></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="h-daily">
-    <h2 id="h-daily">Rozana hisaab</h2>
-    <div class="card table-card" data-scroll>
-      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
-      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-daily">
-        <table>
-          <thead><tr><th scope="col">Din</th><th scope="col">Lagaye</th><th scope="col">Profit / loss</th><th scope="col">Fees</th><th scope="col">Trades</th><th scope="col">Jeete / haare</th></tr></thead>
-          <tbody id="daily"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="h-trades">
-    <h2 id="h-trades">Aakhri trades</h2>
-    <div class="card table-card" data-scroll>
-      <p class="scroll-hint">Baqi columns dekhne ke liye table ko side mein scroll karo →</p>
-      <div class="scroller" tabindex="0" role="region" aria-labelledby="h-trades">
-        <table>
-          <thead><tr><th scope="col">Waqt</th><th scope="col">Coin</th><th scope="col">Kaam</th><th scope="col">Price</th><th scope="col">Raqam</th><th scope="col">Profit / loss</th><th scope="col">Wajah</th></tr></thead>
-          <tbody id="recent"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <details>
-    <summary>Yeh bot kaise kaam karta hai?</summary>
-    <ol>
-      <li><b>Har ghante</b> GitHub Actions bot ko jagata hai. Bot Binance se 5 coins ki 4 ghante wali candles leta hai.</li>
-      <li><b>Pehle hifazat:</b> agar kisi coin ka price stop tak gir gaya ya target tak pahuncha, to bot usse bech deta hai.</li>
-      <li><b>Phir signal:</b> nayi candle band hui ho aur tez average (9) dheeme average (21) ko neeche se upar kaate, aur coin girte trend mein na ho, to BUY. Ulta kaate to SELL.</li>
-      <li><b>Kitna lagana hai:</b> bot itna hi lagata hai ke stop lagne pe poore account ka sirf 0.5% jaye. Stop market ki halat (ATR) ke hisaab se rakha jata hai.</li>
-      <li><b>Kill switch:</b> account apne sabse unche level se 10% gir jaye to bot naye BUY band kar deta hai.</li>
-      <li>Har cheez database mein save hoti hai, aur yeh page usi se banta hai. Yeh sab <b>nakli paisa</b> hai.</li>
-    </ol>
-  </details>
-
-  <footer>Sirf paper trading (nakli USDT), financial advice nahi. Live market har 10 second, baqi data har minute refresh hota hai. Live trades ka waqt Pakistan time mein, backtest UTC mein.</footer>
-</main>
+  <footer>
+    <p>Sirf paper trading, nakli USDT. Yeh financial advice nahi. Live paper ka waqt Pakistan time mein, backtest ka UTC mein. Market rates har 10 second, baqi data har minute naya hota hai.</p>
+  </footer>
+</div>
 
 <script>
 const REPO_ACTIONS = "https://github.com/saadbinwasi/trade-bot/actions";
-const STALE_MIN = 120;   // itne minute se update na ho to warning
-let mode = "paper", chart, botCoins = [];
+const STALE_MIN = 120;
+let mode = "paper", botCoins = [], lastSeries = null, lastStart = 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const nf = (d) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nf = d => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const MINUS = "−";
-const money = (n, sign) => n == null ? "–" : (n < 0 ? MINUS : sign && n > 0 ? "+" : "") + "$" + nf(2).format(Math.abs(n));
-const pct = (n) => n == null ? "–" : (n < 0 ? MINUS : n > 0 ? "+" : "") + nf(2).format(Math.abs(n)) + "%";
-const price = n => n == null ? "–" : "$" + nf(n >= 100 ? 2 : n >= 1 ? 3 : n >= 0.01 ? 4 : 8).format(n);
-const priceShort = n => n == null ? "–" : n >= 1000 ? "$" + nf(0).format(n) : price(n);
-const big = n => n >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : "$" + nf(0).format(n);
-const cls = n => n > 0 ? "pos" : n < 0 ? "neg" : "";
-const setMoney = (el, n) => { el.textContent = money(n, true); el.className = "value num " + cls(n); };
-const empty = (cols, title, hint) => `<tr><td colspan="${cols}" class="empty"><strong>${title}</strong><span>${hint}</span></td></tr>`;
-
-// Paper ka waqt Pakistan (UTC+5) mein save hota hai
+const money = (n, sign) => n == null ? "0" : (n < 0 ? MINUS : sign && n > 0 ? "+" : "") + "$" + nf(2).format(Math.abs(n));
+const pct = n => n == null ? "0%" : (n < 0 ? MINUS : n > 0 ? "+" : "") + nf(2).format(Math.abs(n)) + "%";
+const price = n => n == null ? "nahi" : "$" + nf(n >= 1000 ? 0 : n >= 100 ? 2 : n >= 1 ? 3 : n >= 0.01 ? 4 : 8).format(n);
+const big = n => n >= 1e9 ? "$" + nf(2).format(n / 1e9) + "B" : n >= 1e6 ? "$" + nf(1).format(n / 1e6) + "M" : "$" + nf(0).format(n);
+const dir = n => n > 0 ? "up" : n < 0 ? "down" : "";
+const empty = (cols, title, hint) => `<tr><td colspan="${cols}" class="empty"><b>${title}</b><span>${hint}</span></td></tr>`;
 const pkTime = s => new Date(s.replace(" ", "T") + "+05:00");
-function ago(mins) {
-  if (mins < 1) return "abhi abhi";
-  if (mins < 60) return `${Math.round(mins)} min pehle`;
-  const h = mins / 60;
-  return h < 48 ? `${Math.round(h)} ghante pehle` : `${Math.round(h / 24)} din pehle`;
-}
+const ago = m => m < 1 ? "abhi abhi" : m < 60 ? `${Math.round(m)} min pehle` : m < 2880 ? `${Math.round(m / 60)} ghante pehle` : `${Math.round(m / 1440)} din pehle`;
 
-// Table side mein scroll ho sakta hai to hint dikhao
-function updateScrollHints() {
-  document.querySelectorAll("[data-scroll]").forEach(card => {
-    const s = card.querySelector(".scroller");
-    card.classList.toggle("overflowing", s.scrollWidth > s.clientWidth + 2);
-  });
-}
-window.addEventListener("resize", updateScrollHints);
-
-// ---------- Live market (seedha browser se Binance) ----------
+/* Market rates, straight from Binance in the browser */
 const MARKET_COINS = ["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","AVAX","LINK","DOT","LTC","TON","SUI","PEPE"];
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 async function fetchTickers() {
@@ -286,7 +301,7 @@ async function fetchTickers() {
       let r = await fetch(`${h}/api/v3/ticker/24hr?symbols=${symbols}`);
       if (r.status === 400) r = await fetch(`${h}/api/v3/ticker/24hr`);
       if (r.ok) return await r.json();
-    } catch (e) { /* agla host try karo */ }
+    } catch (e) { /* next host */ }
   }
   throw new Error("Binance");
 }
@@ -300,98 +315,107 @@ async function loadMarket() {
     })).sort((a, b) => b.volume - a.volume);
   } catch {
     $("mktTime").textContent = "Rates nahi mil sake. Internet check karo, 10 second mein dobara koshish hogi.";
+    $("mktTime").className = "meta err";
+    if ($("market").querySelector(".skel")) $("market").innerHTML = empty(6, "Rates abhi nahi aaye", "Binance tak pahunch nahi hui. Page khula rakho, board khud dobara koshish karega.");
     return;
   }
-  $("mktTime").textContent = "Update " + new Date().toLocaleTimeString("en-GB");
+  $("mktTime").className = "meta";
+  $("mktTime").textContent = "Naya " + new Date().toLocaleTimeString("en-GB");
   $("market").innerHTML = rows.map(c => `
-    <tr><td class="coin">${esc(c.coin)}${botCoins.includes(c.coin) ? ' <span class="tag bot">Bot</span>' : ""}</td>
-    <td class="num">${price(c.price)}</td>
-    <td class="num ${cls(c.change)}">${pct(c.change)}</td>
-    <td class="num">${price(c.low)}</td><td class="num">${price(c.high)}</td>
-    <td class="num">${big(c.volume)}</td></tr>`).join("");
-  updateScrollHints();
+    <tr><td class="name">${esc(c.coin)}${botCoins.includes(c.coin) ? '<span class="mine">bot</span>' : ""}</td>
+    <td data-label="Price">${price(c.price)}</td>
+    <td data-label="24 ghante" class="${dir(c.change)}">${pct(c.change)}</td>
+    <td data-label="Low">${price(c.low)}</td><td data-label="High">${price(c.high)}</td>
+    <td data-label="Volume">${big(c.volume)}</td></tr>`).join("");
 }
 
-// ---------- Bot data ----------
-function settingText(cf) {
-  if (!cf || !cf.timeframe) return "";
-  const stop = cf.stop_mode === "atr" ? `ATR stop ${cf.atr_stop_mult}×, target ${cf.reward_risk}R` : `stop ${cf.stop_loss * 100}%, target ${cf.take_profit * 100}%`;
-  const parts = [`${cf.coins.length} coins`, `${cf.timeframe} candles`, `MA ${cf.fast_ma}/${cf.slow_ma}`,
-    `trend filter ${cf.trend_filter ? "on" : "off"}`, stop];
-  if (cf.risk_per_trade) parts.push(`risk ${cf.risk_per_trade * 100}% per trade`);
-  if (cf.max_drawdown) parts.push(`kill switch ${cf.max_drawdown * 100}%`);
-  return parts.join(" · ");
+/* Settings as facts */
+function renderSettings(cf) {
+  if (!cf || !cf.timeframe) return;
+  const rows = [
+    ["Coins", cf.coins.map(c => c.split("/")[0]).join(", ")],
+    ["Candle", cf.timeframe],
+    ["Signal", `MA ${cf.fast_ma} aur ${cf.slow_ma} ka cross`],
+    ["Trend filter", cf.trend_filter ? "On" : "Off"],
+    ["Stop", cf.stop_mode === "atr" ? `${cf.atr_stop_mult} x ATR` : `${cf.stop_loss * 100}%`],
+    ["Target", cf.stop_mode === "atr" ? `stop ka ${cf.reward_risk} guna` : `${cf.take_profit * 100}%`],
+    ["Risk per trade", cf.risk_per_trade ? `${cf.risk_per_trade * 100}%` : "poora balance"],
+    ["Kill switch", cf.max_drawdown ? `${cf.max_drawdown * 100}% girawat pe` : "Off"],
+  ];
+  $("setting").innerHTML = rows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 }
 
 function renderHealth(d) {
   const el = $("health");
-  if (mode !== "paper" || !d.last_update) { el.hidden = true; return; }
+  if (mode !== "paper") {
+    el.className = "live";
+    $("healthText").textContent = d.series && d.series.length ? `Backtest, ${d.series[0].time.slice(0, 10)} se ${d.last_update.slice(0, 10)} tak` : "Backtest";
+    return;
+  }
+  if (!d.last_update) { el.className = "live stale"; $("healthText").textContent = "Bot ne abhi tak koi round nahi chalaya"; return; }
   const mins = (Date.now() - pkTime(d.last_update)) / 60000;
-  el.hidden = false;
   if (mins > STALE_MIN) {
-    el.className = "health stale";
-    $("healthText").innerHTML = `⚠ Bot ne ${ago(mins)} check kiya tha. <a href="${REPO_ACTIONS}" target="_blank" rel="noopener">GitHub Actions dekho</a>`;
+    el.className = "live stale";
+    $("healthText").innerHTML = `Bot ne aakhri check ${ago(mins)} kiya. <a href="${REPO_ACTIONS}" target="_blank" rel="noopener">GitHub Actions kholo</a>`;
   } else {
-    el.className = "health ok";
-    $("healthText").textContent = `Bot chal raha hai · aakhri check ${ago(mins)}`;
+    el.className = "live";
+    $("healthText").textContent = `Live, aakhri check ${ago(mins)}`;
   }
 }
 
-function coinCard(c) {
+/* The coin board */
+function boardRow(c) {
   const p = c.pnl / c.start * 100;
-  let pos = "";
+  let track = `<span class="small">Koi position nahi</span>`;
   if (c.in_position && c.stop && c.target && c.price) {
-    const span = c.target - c.stop;
-    const at = v => Math.min(100, Math.max(0, (v - c.stop) / span * 100));
-    const live = (c.price / c.entry - 1) * 100;
-    pos = `<div class="range" aria-label="Position: stop ${price(c.stop)}, buy ${price(c.entry)}, abhi ${price(c.price)}, target ${price(c.target)}">
-        <div class="sub tnum">Lagaye ${money(c.invested)} · buy ${priceShort(c.entry)}</div>
-        <div class="sub tnum">Abhi ${priceShort(c.price)} <span class="${cls(live)}">(${pct(live)})</span></div>
-        <div class="range-track" aria-hidden="true" style="margin-top:8px">
-          <span class="range-entry" style="left:${at(c.entry)}%"></span>
-          <span class="range-now" style="left:${at(c.price)}%"></span>
-        </div>
-        <div class="range-legend tnum"><span class="neg">Stop ${priceShort(c.stop)}</span><span class="pos">Target ${priceShort(c.target)}</span></div>
-      </div>`;
+    const at = v => Math.min(100, Math.max(0, (v - c.stop) / (c.target - c.stop) * 100));
+    track = `<div><span class="small">${price(c.stop)} se ${price(c.target)}, buy ${price(c.entry)}</span>
+      <div class="track" role="img" aria-label="Stop ${price(c.stop)}, buy ${price(c.entry)}, abhi ${price(c.price)}, target ${price(c.target)}">
+        <span class="entry" style="left:${at(c.entry)}%"></span><span class="now" style="left:${at(c.price)}%"></span></div></div>`;
   }
-  return `<article class="card" aria-label="${esc(c.coin)}">
-    <div class="coin-head"><span class="coin-name">${esc(c.coin)}</span>
-      ${c.in_position ? '<span class="tag hold"><span aria-hidden="true">●</span>Hold</span>' : '<span class="tag wait"><span aria-hidden="true">○</span>Wait</span>'}</div>
-    <div class="value num ${cls(c.pnl)}">${money(c.pnl, true)}</div>
-    <div class="sub tnum">${pct(p)} · value ${money(c.value)}</div>
-    <div class="sub">${c.trades} trades${c.win_rate != null ? ` · ${Math.round(c.win_rate)}% jeete` : ""}</div>
-    ${pos}
-  </article>`;
+  return `<tr>
+    <td class="coin">${esc(c.coin)}</td>
+    <td data-label="Halat">${c.in_position ? '<span class="state hold">Hold</span>' : '<span class="state wait">Wait</span>'}</td>
+    <td data-label="Price abhi" class="r"><span class="amber">${price(c.price)}</span></td>
+    <td data-label="Stop se target tak">${track}</td>
+    <td data-label="Profit ya loss" class="r"><div><span class="amber">${money(c.pnl, true)}</span><span class="small">${pct(p)}, value ${money(c.value)}</span></div></td>
+    <td data-label="Trades" class="r"><div>${c.trades}${c.win_rate != null ? `<span class="small">${Math.round(c.win_rate)}% jeete</span>` : ""}</div></td>
+  </tr>`;
 }
 
+/* Chart: inline SVG, one series, one reference line */
 function drawChart(series, start) {
-  if (typeof Chart === "undefined") { $("chartMeta").textContent = "Chart load nahi hua. Page refresh karo."; return; }
-  const labels = series.map(s => mode === "paper" ? s.time.slice(5, 16) : s.time.slice(0, 10));
-  const data = series.map(s => s.value);
-  const up = !data.length || data[data.length - 1] >= start;
-  const color = up ? "#3fb950" : "#f85149";
-  $("chartMeta").textContent = series.length < 2 ? "Chart ke liye thora aur data chahiye. Har ghante ek point judta hai." :
-    `${up ? "Shuru se upar" : "Shuru se neeche"} · dotted line = shuru ki raqam`;
-  if (chart) chart.destroy();
-  chart = new Chart($("chart"), {
-    type: "line",
-    data: { labels, datasets: [
-      { label: "Account value", data, borderColor: color, backgroundColor: color + "1f", fill: true, tension: 0.2,
-        pointRadius: series.length < 30 ? 3 : 0, borderWidth: 2 },
-      { label: "Shuru", data: labels.map(() => start), borderColor: "#8b949e", borderDash: [4, 4], pointRadius: 0, borderWidth: 1 }
-    ]},
-    options: {
-      maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
-      plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } } },
-      scales: {
-        x: { ticks: { color: "#8b949e", maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
-        y: { ticks: { color: "#8b949e", callback: v => "$" + v }, grid: { color: "#262d36" } }
-      }
-    }
-  });
+  lastSeries = series; lastStart = start;
+  const box = $("chart");
+  if (!series || series.length < 2) {
+    box.innerHTML = `<p class="empty"><b>Chart ke liye abhi data kam hai</b><span>Har ghante ek point judta hai. Do round ke baad yahan line dikhegi.</span></p>`;
+    $("chartMeta").textContent = "";
+    return;
+  }
+  const W = Math.max(box.clientWidth - 32, 200), H = Math.max(box.clientHeight - 32, 200), L = 56, B = 22, T = 8;
+  const vals = series.map(s => s.value).concat([start]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.15, start * 0.01); lo -= pad; hi += pad;
+  const x = i => L + (W - L) * i / (series.length - 1);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const ticks = [0, 1, 2, 3].map(i => lo + (hi - lo) * i / 3);
+  const line = series.map((s, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(s.value).toFixed(1)}`).join("");
+  const area = `${line}L${x(series.length - 1).toFixed(1)},${H - B}L${L},${H - B}Z`;
+  const lab = s => mode === "paper" ? s.time.slice(5, 16) : s.time.slice(0, 10);
+  const last = series[series.length - 1];
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <g class="grid">${ticks.map(t => `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">$${nf(0).format(t)}</text>`).join("")}</g>
+    <line class="ref" x1="${L}" x2="${W}" y1="${y(start)}" y2="${y(start)}"/>
+    <path class="fill" d="${area}"/><path class="series" d="${line}"/>
+    <rect class="dot" x="${x(series.length - 1) - 4}" y="${y(last.value) - 4}" width="8" height="8"/>
+    <text class="xlab" x="${L}" y="${H - 4}">${esc(lab(series[0]))}</text>
+    <text class="xlab" x="${W}" y="${H - 4}" text-anchor="end">${esc(lab(last))}</text>
+  </svg>`;
+  $("chartMeta").textContent = `Patli line shuru ki raqam ${money(start)}. Abhi ${money(last.value - start, true)}.`;
 }
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => lastSeries && drawChart(lastSeries, lastStart), 150); });
 
+/* Load the bot's data */
 async function load() {
   let d;
   try {
@@ -399,65 +423,63 @@ async function load() {
     if (!r.ok) throw 0;
     d = await r.json();
   } catch {
-    $("setting").textContent = mode === "backtest"
-      ? "Backtest ka data abhi nahi hai. GitHub Actions mein 'Run workflow' → backtest chalao."
-      : "Bot ka data abhi nahi mila. Bot ka pehla round chalne do, ya page thori der baad refresh karo.";
+    $("healthText").textContent = mode === "backtest"
+      ? "Backtest ka data nahi mila. GitHub Actions mein Run workflow se backtest chalao."
+      : "Bot ka data nahi mila. Thori der baad page refresh karo.";
+    $("health").className = "live stale";
+    ["coins", "daily", "recent"].forEach(id => { $(id).innerHTML = empty(id === "recent" ? 7 : 6, "Data nahi mila", "Upar likhi wajah dekho, phir page refresh karo."); });
+    $("chart").innerHTML = ""; $("value").textContent = "0";
+    $("accountBox").setAttribute("aria-busy", "false");
     return;
   }
   botCoins = d.coins.map(c => c.coin);
-  $("setting").textContent = settingText(d.config) +
-    (mode === "backtest" && d.series && d.series.length ? ` · ${d.series[0].time.slice(0, 10)} se ${d.last_update.slice(0, 10)} tak` : "");
+  renderSettings(d.config);
   renderHealth(d);
   $("halted").classList.toggle("show", !!d.halted);
   if (d.kill_switch_at) $("haltedPct").textContent = d.kill_switch_at;
 
+  $("value").textContent = money(d.value);
+  $("start").innerHTML = `Shuru ${money(d.start_balance)}, ab tak <span class="${dir(d.total_pnl)}">${pct(d.start_balance ? d.total_pnl / d.start_balance * 100 : 0)}</span>`;
   const t = d.today;
   $("todayLabel").textContent = mode === "paper" ? "Aaj ka profit" : "Aakhri din ka profit";
-  setMoney($("todayProfit"), t.profit || 0);
-  $("todayTrades").textContent = t.buys || t.wins || t.losses
-    ? `${t.buys || 0} trades · ${t.wins || 0} jeete, ${t.losses || 0} haare` : "Aaj koi trade band nahi hui";
+  $("total").textContent = money(d.total_pnl, true); $("total").className = dir(d.total_pnl);
+  $("todayProfit").textContent = money(t.profit || 0, true); $("todayProfit").className = dir(t.profit);
+  $("todayTrades").textContent = t.buys || t.wins || t.losses ? `${t.wins || 0} jeete, ${t.losses || 0} haare` : "Aaj koi trade band nahi hui";
   $("todayInvested").textContent = money(t.invested || 0);
   $("todayFees").textContent = `Fees ${money(t.fees || 0)}`;
-  $("value").textContent = money(d.value);
-  $("start").textContent = `Shuru ${money(d.start_balance)}`;
-  setMoney($("total"), d.total_pnl);
-  const bits = [];
-  if (d.win_rate != null) bits.push(`${Math.round(d.win_rate)}% trades jeete`);
-  if (d.max_drawdown != null) bits.push(`sabse bari girawat ${nf(1).format(d.max_drawdown)}%`);
-  $("winrate").textContent = bits.length ? bits.join(" · ") : "Abhi koi trade band nahi hui";
+  $("drawdown").textContent = d.max_drawdown != null ? nf(1).format(d.max_drawdown) + "%" : "0%";
+  $("winrate").textContent = d.win_rate != null ? `${Math.round(d.win_rate)}% trades jeete` : "Abhi koi trade band nahi hui";
+  $("accountBox").setAttribute("aria-busy", "false");
 
-  $("coins").innerHTML = d.coins.length ? d.coins.map(coinCard).join("")
-    : `<div class="card empty"><strong>Bot abhi tak nahi chala</strong><span>Pehla round chalte hi yahan 5 coins dikhenge.</span></div>`;
+  $("coins").innerHTML = d.coins.length ? d.coins.map(boardRow).join("")
+    : empty(6, "Bot abhi tak nahi chala", "Pehla round chalte hi yahan paanch coins aayenge.");
 
   $("daily").innerHTML = d.daily.length ? d.daily.map(r => `
-    <tr><td class="num">${esc(r.day)}</td><td class="num">${money(r.invested)}</td>
-    <td class="num ${cls(r.profit)}">${money(r.profit, true)}</td><td class="num">${money(r.fees)}</td>
-    <td class="num">${r.buys}</td><td class="num">${r.wins} / ${r.losses}</td></tr>`).join("")
-    : empty(6, "Abhi koi trade nahi hui", "Jis din bot BUY ya SELL karega, us din ka hisaab yahan aayega.");
+    <tr><td>${esc(r.day)}</td><td data-label="Lagaye">${money(r.invested)}</td>
+    <td data-label="Profit ya loss" class="${dir(r.profit)}">${money(r.profit, true)}</td><td data-label="Fees">${money(r.fees)}</td>
+    <td data-label="Trades">${r.buys}</td><td data-label="Jeete aur haare">${r.wins} aur ${r.losses}</td></tr>`).join("")
+    : empty(6, "Abhi koi trade nahi hui", "Jis din bot buy ya sell karega, us din ka hisaab yahan aayega.");
 
   $("recent").innerHTML = d.recent.length ? d.recent.map(r => `
-    <tr><td class="num">${esc(r.time.slice(0, 16))}</td><td class="coin">${esc(r.symbol.split("/")[0])}</td>
-    <td><span class="tag ${r.side === "BUY" ? "buy" : "sell"}">${r.side === "BUY" ? "Buy" : "Sell"}</span></td>
-    <td class="num">${price(r.price)}</td><td class="num">${money(r.usdt)}</td>
-    <td class="num ${cls(r.pnl_usdt)}">${r.pnl_usdt == null ? "–" : `${money(r.pnl_usdt, true)} (${pct(r.pnl_pct)})`}</td>
-    <td>${esc(r.reason || "")}</td></tr>`).join("")
-    : empty(7, "Abhi koi trade nahi hui", "Bot tab khareedta hai jab MA cross bane aur coin upar ke trend mein ho. Girte market mein intezar normal hai.");
+    <tr><td>${esc(r.time.slice(0, 16))}</td><td data-label="Coin" class="name">${esc(r.symbol.split("/")[0])}</td>
+    <td data-label="Kaam"><span class="side ${r.side === "BUY" ? "buy" : "sell"}">${r.side === "BUY" ? "Buy" : "Sell"}</span></td>
+    <td data-label="Price">${price(r.price)}</td><td data-label="Raqam">${money(r.usdt)}</td>
+    <td data-label="Profit ya loss" class="${dir(r.pnl_usdt)}">${r.pnl_usdt == null ? "khuli position" : `${money(r.pnl_usdt, true)} (${pct(r.pnl_pct)})`}</td>
+    <td data-label="Wajah">${esc(r.reason || "")}</td></tr>`).join("")
+    : empty(7, "Abhi koi trade nahi hui", "Bot tab khareedta hai jab MA cross bane aur coin upar ke trend mein ho.");
 
   drawChart(d.series || d.values.map(v => ({ time: v.day, value: v.value })), d.start_balance);
-  updateScrollHints();
 }
 
-document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll(".modes button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+document.querySelectorAll(".cells button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".cells button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   mode = b.dataset.mode;
   load().then(loadMarket);
 }));
 
-window.addEventListener("DOMContentLoaded", () => {
-  load().then(loadMarket);
-  setInterval(load, 60000);
-  setInterval(loadMarket, 10000);
-});
+load().then(loadMarket);
+setInterval(load, 60000);
+setInterval(loadMarket, 10000);
 </script>
 </body>
 </html>
