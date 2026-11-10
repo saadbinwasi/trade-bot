@@ -10,7 +10,7 @@ on:
         required: true
         default: tick
         type: choice
-        options: [tick, backtest, reset, compare]
+        options: [tick, backtest, reset, compare, screen]
 
 permissions:
   contents: write
@@ -35,11 +35,15 @@ jobs:
 
       - name: Bot chalao
         run: python bot/trading_bot.py ${{ github.event.inputs.command || 'tick' }}
-        if: ${{ github.event.inputs.command != 'compare' }}
+        if: ${{ github.event.inputs.command != 'compare' && github.event.inputs.command != 'screen' }}
 
       - name: Strategy comparison (sirf log mein result)
         run: python bot/compare.py
         if: ${{ github.event.inputs.command == 'compare' }}
+
+      - name: Naye coins ki screening (sirf log mein result)
+        run: python bot/screen_coins.py
+        if: ${{ github.event.inputs.command == 'screen' }}
 
       - name: Dashboard ka data banao
         run: python bot/export.py
