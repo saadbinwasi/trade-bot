@@ -153,6 +153,7 @@ class CoinAccount:
         self.name = symbol.split("/")[0]
         self.trades = []
         self.last_price = None
+        self.ma_gap = self.trend_gap = None
         row = conn.execute("SELECT * FROM state WHERE mode = ? AND symbol = ?",
                            (mode, symbol)).fetchone()
         if row:  # pichli dafa jahan chhora tha wahin se shuru
@@ -176,10 +177,11 @@ class CoinAccount:
         self.conn.execute(
             """INSERT OR REPLACE INTO state
                (mode, symbol, start_balance, usdt, coin, entry, entry_usdt, last_candle,
-                stop_price, target_price)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                stop_price, target_price, ma_gap, trend_gap)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (self.mode, self.symbol, self.start_balance, self.usdt, self.coin,
-             self.entry, self.entry_usdt, self.last_candle, self.stop_price, self.target_price))
+             self.entry, self.entry_usdt, self.last_candle, self.stop_price, self.target_price,
+             self.ma_gap, self.trend_gap))
         if commit:
             self.conn.commit()
 
@@ -288,6 +290,10 @@ def tick(api, conn, accounts, quiet=False):
             continue
         closed = df.iloc[-2]          # last COMPLETE candle
         a.last_price = df["close"].iloc[-1]
+        # Signal kitna door hai (dashboard ke liye): band candle ke hisaab se
+        a.ma_gap = round((closed["fast"] / closed["slow"] - 1) * 100, 2) if closed["slow"] == closed["slow"] else None
+        a.trend_gap = (round((closed["close"] / closed["trend"] - 1) * 100, 2)
+                       if TREND_FILTER and "trend" in closed and closed["trend"] == closed["trend"] else None)
         a.check_exit(a.last_price, now)
         if ts(closed["time"]) != a.last_candle:
             a.last_candle = ts(closed["time"])
@@ -295,8 +301,8 @@ def tick(api, conn, accounts, quiet=False):
             if kill_switch(total, peak):
                 print(f"KILL SWITCH: account {total:.2f} peak {peak:.2f} se {MAX_DRAWDOWN:.0%} se zyada neeche. Naye BUY band.")
             a.on_candle(closed, a.last_price, now, total, kill_switch(total, peak))
-            a.save_state()
             new_candle = True
+        a.save_state()
     if not any(a.last_price for a in accounts):
         raise RuntimeError("Kisi bhi coin ka data nahi mila")
     save_snapshots(conn, "paper", accounts, now)

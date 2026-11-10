@@ -24,7 +24,7 @@ def connect():
         if "symbol" not in cols:
             conn.execute("DROP TABLE state")
         else:
-            for col in ("last_candle", "stop_price", "target_price"):
+            for col in ("last_candle", "stop_price", "target_price", "ma_gap", "trend_gap"):
                 if col not in cols:
                     conn.execute(f"ALTER TABLE state ADD COLUMN {col} {'TEXT' if col == 'last_candle' else 'REAL'}")
     if "snapshots" in tables and "symbol" not in _columns(conn, "snapshots"):
@@ -66,6 +66,8 @@ def connect():
             last_candle   TEXT,                 -- aakhri candle jis pe signal check hua
             stop_price    REAL,                 -- is price pe stop-loss lagega
             target_price  REAL,                 -- is price pe take-profit lagega
+            ma_gap        REAL,                 -- tez MA dheemi MA se kitna % upar (+) ya neeche (-)
+            trend_gap     REAL,                 -- price EMA(200) se kitna % upar (+) ya neeche (-)
             PRIMARY KEY (mode, symbol)
         );
         CREATE TABLE IF NOT EXISTS meta (

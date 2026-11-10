@@ -33,6 +33,7 @@ def build_summary(conn, mode):
             "price": last["price"] if last else None,
             "in_position": s["coin"] > 0, "entry": s["entry"],
             "invested": s["entry_usdt"], "stop": s["stop_price"], "target": s["target_price"],
+            "ma_gap": s["ma_gap"], "trend_gap": s["trend_gap"],
             "trades": t["sells"], "win_rate": (t["wins"] / t["sells"] * 100) if t["sells"] else None,
         })
 

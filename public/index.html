@@ -103,6 +103,8 @@ body { font-variant-numeric: tabular-nums; }
 .state { display: inline-block; font-size: var(--text-sm); font-weight: 800; padding: var(--space-3xs) var(--space-xs); border: var(--rule-bar) solid var(--color-paper); }
 .state.hold { background: var(--color-accent-2); color: var(--color-ink); border-color: var(--color-accent-2); }
 .state.wait { color: var(--color-paper); }
+.signal b { color: var(--color-paper); font-weight: 800; }
+.signal .near { color: var(--color-accent-2); }
 .track { position: relative; height: 8px; min-width: 120px; background: var(--color-ink-rule); margin-top: var(--space-xs); }
 .track .entry { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--color-rule); }
 .track .now { position: absolute; top: -4px; width: 16px; height: 16px; transform: translateX(-50%); background: var(--color-accent-2); border: var(--rule-bar) solid var(--color-ink); }
@@ -218,10 +220,10 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
   <div class="container">
     <div class="band-head">
       <h2 id="h-board">Coin board</h2>
-      <p class="hint">Hold: coin khareeda hua hai. Wait: bot signal ka intezar kar raha hai. Girte market mein wait normal hai.</p>
+      <p class="hint">Hold: coin khareeda hua hai. Wait: bot signal ka intezar kar raha hai, aur neeche likha hai ke buy ke kitna kareeb hai. Buy tab hota hai jab trend aur MA dono plus mein aa jayein.</p>
     </div>
     <table class="board stack">
-      <thead><tr><th scope="col">Coin</th><th scope="col">Halat</th><th scope="col" class="r">Price abhi</th><th scope="col">Stop se target tak</th><th scope="col" class="r">Profit ya loss</th><th scope="col" class="r">Trades</th></tr></thead>
+      <thead><tr><th scope="col">Coin</th><th scope="col">Halat</th><th scope="col" class="r">Price abhi</th><th scope="col">Position ya signal</th><th scope="col" class="r">Profit ya loss</th><th scope="col" class="r">Trades</th></tr></thead>
       <tbody id="coins"><tr><td colspan="6"><span class="skel"></span></td></tr></tbody>
     </table>
   </div>
@@ -363,10 +365,24 @@ function renderHealth(d) {
   }
 }
 
+/* Wait wale coin: buy ke kitna kareeb hai */
+function signalText(c) {
+  const tg = c.trend_gap, mg = c.ma_gap;
+  if (mg == null) return `<span class="small">Signal ka data agle round mein aayega</span>`;
+  let verdict, near = false;
+  if (tg != null && tg < 0) verdict = "Buy band: market lambe trend se neeche";
+  else if (mg < 0) { near = mg > -0.5; verdict = near ? "Bohat kareeb: MA cross hone wala hai" : "Trend theek, MA cross ka intezar"; }
+  else verdict = "Trend theek, MA pehle se upar: agle naye cross ka intezar";
+  const lines = [];
+  if (tg != null) lines.push(`Trend ${pct(tg)} ${tg >= 0 ? "(upar, theek)" : "(neeche)"}`);
+  lines.push(`MA ${pct(mg)} ${mg >= 0 ? "(tez line upar)" : "(tez line neeche)"}`);
+  return `<div class="signal"><span class="small"><b class="${near ? "near" : ""}">${verdict}</b></span>${lines.map(l => `<span class="small">${l}</span>`).join("")}</div>`;
+}
+
 /* The coin board */
 function boardRow(c) {
   const p = c.pnl / c.start * 100;
-  let track = `<span class="small">Koi position nahi</span>`;
+  let track = signalText(c);
   if (c.in_position && c.stop && c.target && c.price) {
     const at = v => Math.min(100, Math.max(0, (v - c.stop) / (c.target - c.stop) * 100));
     track = `<div><span class="small">${price(c.stop)} se ${price(c.target)}, buy ${price(c.entry)}</span>
@@ -377,8 +393,8 @@ function boardRow(c) {
     <td class="coin">${esc(c.coin)}</td>
     <td data-label="Halat">${c.in_position ? '<span class="state hold">Hold</span>' : '<span class="state wait">Wait</span>'}</td>
     <td data-label="Price abhi" class="r"><span class="amber">${price(c.price)}</span></td>
-    <td data-label="Stop se target tak">${track}</td>
-    <td data-label="Profit ya loss" class="r"><div><span class="amber">${money(c.pnl, true)}</span><span class="small">${pct(p)}, value ${money(c.value)}</span></div></td>
+    <td data-label="Position ya signal">${track}</td>
+    <td data-label="Profit ya loss" class="r"><div><span class="amber">${money(c.pnl, true)}</span><span class="small">${c.trades || c.in_position ? `${pct(p)}, value ${money(c.value)}` : `Abhi trade nahi hui, ${money(c.value)} cash mein`}</span></div></td>
     <td data-label="Trades" class="r"><div>${c.trades}${c.win_rate != null ? `<span class="small">${Math.round(c.win_rate)}% jeete</span>` : ""}</div></td>
   </tr>`;
 }
