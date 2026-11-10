@@ -100,67 +100,6 @@ def build_summary(conn, mode):
     }
 
 
-def build_futures(conn, mode):
-    """Futures page ka data (mode: 'futures' ya 'futures_bt')."""
-    import futures_bot as fb
-    fb.connect()
-    q = lambda sql, *a: [dict(r) for r in conn.execute(sql, a)]
-    coins = []
-    for s in q("SELECT * FROM fut_state WHERE mode = ? ORDER BY symbol", mode):
-        last = conn.execute("SELECT price, value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id DESC LIMIT 1",
-                            (mode, s["symbol"])).fetchone()
-        t = conn.execute("""SELECT COUNT(*) AS n, SUM(pnl_usdt > 0) AS wins FROM trades
-                            WHERE mode = ? AND symbol = ? AND side LIKE 'CLOSE%'""", (mode, s["symbol"])).fetchone()
-        price = last["price"] if last else None
-        value = last["value"] if last else s["cash"]
-        upnl = 0.0
-        if s["side"] and price:
-            upnl = s["qty"] * ((price - s["entry"]) if s["side"] == "long" else (s["entry"] - price))
-        coins.append({
-            "symbol": s["symbol"], "coin": s["symbol"].split("/")[0], "start": s["start_balance"],
-            "value": value, "pnl": value - s["start_balance"], "price": price,
-            "side": s["side"], "entry": s["entry"], "stop": s["stop"], "target": s["target"], "liq": s["liq"],
-            "margin": s["margin"], "notional": (s["qty"] or 0) * (price or 0), "upnl": upnl,
-            "ma_gap": s["ma_gap"], "trend_gap": s["trend_gap"], "funding": s["funding_paid"],
-            "trades": t["n"], "win_rate": (t["wins"] / t["n"] * 100) if t["n"] else None,
-        })
-    start = sum(c["start"] for c in coins)
-    last_total = conn.execute("SELECT time, value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id DESC LIMIT 1",
-                              (mode, db.TOTAL)).fetchone()
-    value = last_total["value"] if last_total else start
-    peak, max_dd = start, 0.0
-    for (v,) in conn.execute("SELECT value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id", (mode, db.TOTAL)):
-        peak = max(peak, v)
-        max_dd = max(max_dd, 1 - v / peak if peak else 0)
-    series = q("SELECT time, value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id", mode, db.TOTAL)
-    if len(series) > 400:
-        step = len(series) / 400
-        series = [series[int(i * step)] for i in range(400)] + [series[-1]]
-    daily = q("""SELECT substr(time, 1, 10) AS day,
-                        SUM(side LIKE 'OPEN%') AS opens, SUM(side LIKE 'CLOSE%') AS closes,
-                        COALESCE(SUM(pnl_usdt), 0) AS profit, SUM(fee) AS fees,
-                        SUM(side LIKE 'CLOSE%' AND pnl_usdt > 0) AS wins,
-                        SUM(side LIKE 'CLOSE%' AND pnl_usdt <= 0) AS losses
-                 FROM trades WHERE mode = ? GROUP BY day ORDER BY day DESC""", mode)
-    side_stats = {r["side"]: r for r in q("""SELECT side, COUNT(*) AS n, COALESCE(SUM(pnl_usdt), 0) AS pnl
-                                             FROM trades WHERE mode = ? AND side LIKE 'CLOSE%' GROUP BY side""", mode)}
-    liqs = conn.execute("SELECT COUNT(*) FROM trades WHERE mode = ? AND reason = 'liquidation'", (mode,)).fetchone()[0]
-    recent = q("SELECT * FROM trades WHERE mode = ? ORDER BY id DESC LIMIT 30", mode)
-    today = now_local().strftime("%Y-%m-%d") if mode == "futures" else (last_total["time"][:10] if last_total else None)
-    today_row = next((d for d in daily if d["day"] == today), None) or {
-        "day": today, "opens": 0, "closes": 0, "profit": 0, "fees": 0, "wins": 0, "losses": 0}
-    return {
-        "mode": mode, "config": fb.config(), "coins": coins, "start_balance": start, "value": value,
-        "total_pnl": value - start, "last_update": last_total["time"] if last_total else None,
-        "generated_at": now_local().strftime("%Y-%m-%d %H:%M:%S"),
-        "max_drawdown": max_dd * 100, "halted": mode == "futures" and fb.kill_switch(value, peak),
-        "funding": sum(c["funding"] for c in coins), "liquidations": liqs,
-        "longs": side_stats.get("CLOSE LONG", {"n": 0, "pnl": 0}),
-        "shorts": side_stats.get("CLOSE SHORT", {"n": 0, "pnl": 0}),
-        "today": today_row, "daily": daily, "series": series, "recent": recent,
-    }
-
-
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     conn = db.connect()
@@ -168,11 +107,6 @@ def main():
         path = os.path.join(OUT_DIR, f"{mode}.json")
         with open(path, "w") as f:
             json.dump(build_summary(conn, mode), f, separators=(",", ":"))
-        print(f"Likha: {os.path.relpath(path, db.ROOT)}")
-    for mode, name in (("futures", "futures"), ("futures_bt", "futures_backtest")):
-        path = os.path.join(OUT_DIR, f"{name}.json")
-        with open(path, "w") as f:
-            json.dump(build_futures(conn, mode), f, separators=(",", ":"))
         print(f"Likha: {os.path.relpath(path, db.ROOT)}")
 
 

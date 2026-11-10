@@ -428,18 +428,10 @@ if __name__ == "__main__":
         paper()
     elif cmd == "backtest":
         backtest()
-        import futures_bot
-        futures_bot.backtest()
     elif cmd == "reset":
         db.reset_mode(db.connect(), "paper")
         print("Paper account reset ho gaya.")
     elif cmd == "tick":
         run_tick()
-        try:                                  # futures paper bot bhi isi round mein
-            import futures_bot
-            futures_bot.tick()
-        except Exception as e:
-            print(f"Futures bot ka masla (spot bot pe asar nahi): {e}")
-            notify.send(f":rotating_light: *Futures bot ka round fail hua:* {e}")
     else:
         sys.exit(f"Unknown command: {cmd}  (tick | paper | backtest | reset)")

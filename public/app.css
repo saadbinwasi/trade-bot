@@ -161,9 +161,6 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
 }
 
 /* ---------- Page switch: Spot / Futures ---------- */
-.pages { display: inline-flex; gap: var(--space-md); align-items: baseline; }
-.pages a { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); text-decoration: none; padding-block: var(--space-3xs); border-bottom: var(--rule-bar) solid transparent; }
-.pages a[aria-current="page"] { color: var(--color-ink); border-bottom-color: var(--color-ink); font-weight: 800; }
 @media (hover: hover) { .pages a:not([aria-current]):hover { color: var(--color-accent); border-bottom-color: var(--color-accent); } }
 .bar-left { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-lg); }
 

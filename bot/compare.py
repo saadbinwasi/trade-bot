@@ -186,6 +186,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    print("\n\nAb futures lab chal raha hai...")
-    import futures_lab
-    futures_lab.main()
