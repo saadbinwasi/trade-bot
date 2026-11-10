@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # queue mein intezar ke baad bhi branch ka sabse naya commit lo
 
       - uses: actions/setup-python@v5
         with:
@@ -57,6 +59,7 @@ jobs:
             echo "Kuch naya nahi"
           else
             git commit -m "bot: ${{ github.event.inputs.command || 'tick' }} $(date -u +'%Y-%m-%d %H:%M') UTC"
-            git pull --rebase -X ours origin ${{ github.ref_name }} || true
+            # Data kabhi chupke se gum na ho: conflict pe run fail ho, taake Actions tab mein laal dikhe
+            git pull --rebase origin ${{ github.ref_name }}
             git push
           fi
