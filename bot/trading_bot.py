@@ -396,6 +396,11 @@ def backtest():
         peak = max(peak, total)
         max_dd = max(max_dd, 1 - total / peak)
         save_snapshots(conn, "backtest", accounts, t)
+    for a in accounts:                    # aakhri candle pe signal kitna door tha (board ke liye)
+        last = frames[a.symbol].iloc[-1]
+        a.ma_gap = round((last["fast"] / last["slow"] - 1) * 100, 2)
+        a.trend_gap = round((last["close"] / last["trend"] - 1) * 100, 2) if "trend" in last else None
+        a.save_state(commit=False)
     conn.commit()
 
     print("\n================== RESULT ==================")
@@ -423,10 +428,18 @@ if __name__ == "__main__":
         paper()
     elif cmd == "backtest":
         backtest()
+        import futures_bot
+        futures_bot.backtest()
     elif cmd == "reset":
         db.reset_mode(db.connect(), "paper")
         print("Paper account reset ho gaya.")
     elif cmd == "tick":
         run_tick()
+        try:                                  # futures paper bot bhi isi round mein
+            import futures_bot
+            futures_bot.tick()
+        except Exception as e:
+            print(f"Futures bot ka masla (spot bot pe asar nahi): {e}")
+            notify.send(f":rotating_light: *Futures bot ka round fail hua:* {e}")
     else:
         sys.exit(f"Unknown command: {cmd}  (tick | paper | backtest | reset)")

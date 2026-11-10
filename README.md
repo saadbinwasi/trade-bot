@@ -14,6 +14,10 @@ A multi-coin crypto **paper-trading** bot with backtesting, walk-forward strateg
 - **Dashboard**: today's P/L and money deployed, per-coin cards (HOLD / WAIT), daily breakdown, recent trades, account value chart, and a live market table of 15 top coins (straight from Binance in the browser)
 - **Backtester** and a **strategy comparison tool** that tests strategy × risk-setting combinations with a train / test split to catch overfitting, reporting both return and max drawdown
 
+## Futures paper bot
+
+A second bot (`bot/futures_bot.py`, page `public/futures.html`) trades the same coins **long and short with 2x leverage** on isolated margin: long on an MA cross up in an uptrend, short on a cross down in a downtrend, ATR stop with a 2R target, 0.5% risk per trade, 10% kill switch. It simulates 0.05% taker fees, 0.01% funding every 8 hours and liquidation. Prices come from the spot market as a proxy for the perpetual.
+
 ## Architecture
 
 ```
