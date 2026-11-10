@@ -2,7 +2,7 @@ name: Trading Bot
 
 on:
   schedule:
-    - cron: "7 * * * *"          # har ghante (minute 7 pe), UTC
+    - cron: "12 * * * *"          # har ghante (minute 7 pe), UTC
   workflow_dispatch:             # Actions tab se haath se bhi chala sakte ho
     inputs:
       command:
