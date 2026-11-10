@@ -68,6 +68,10 @@ def connect():
             target_price  REAL,                 -- is price pe take-profit lagega
             PRIMARY KEY (mode, symbol)
         );
+        CREATE TABLE IF NOT EXISTS meta (
+            key         TEXT PRIMARY KEY,       -- e.g. 'summary_date', 'halted'
+            value       TEXT
+        );
         CREATE INDEX IF NOT EXISTS idx_trades_mode_time ON trades(mode, time);
         CREATE INDEX IF NOT EXISTS idx_snap_mode_sym ON snapshots(mode, symbol, id);
         """
@@ -78,4 +82,14 @@ def connect():
 def reset_mode(conn, mode):
     for table in ("trades", "snapshots", "state"):
         conn.execute(f"DELETE FROM {table} WHERE mode = ?", (mode,))
+    conn.commit()
+
+
+def get_meta(conn, key, default=None):
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_meta(conn, key, value):
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, str(value)))
     conn.commit()

@@ -10,7 +10,7 @@ on:
         required: true
         default: tick
         type: choice
-        options: [tick, backtest, reset, compare, screen]
+        options: [tick, backtest, reset, compare, screen, slack-test]
 
 permissions:
   contents: write
@@ -22,6 +22,8 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +39,11 @@ jobs:
 
       - name: Bot chalao
         run: python bot/trading_bot.py ${{ github.event.inputs.command || 'tick' }}
-        if: ${{ github.event.inputs.command != 'compare' && github.event.inputs.command != 'screen' }}
+        if: ${{ github.event.inputs.command != 'compare' && github.event.inputs.command != 'screen' && github.event.inputs.command != 'slack-test' }}
+
+      - name: Slack test message
+        run: python bot/notify.py
+        if: ${{ github.event.inputs.command == 'slack-test' }}
 
       - name: Strategy comparison (sirf log mein result)
         run: python bot/compare.py
@@ -63,3 +69,8 @@ jobs:
             git pull --rebase origin ${{ github.ref_name }}
             git push
           fi
+
+      - name: Slack pe error batao
+        if: ${{ failure() }}
+        run: |
+          python bot/notify.py ":rotating_light: *Trading bot ka run fail hua* (${{ github.event.inputs.command || 'tick' }}). Dekho: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true

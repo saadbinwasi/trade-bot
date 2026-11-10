@@ -10,6 +10,7 @@ Commands (repo ke root folder se):
 NOTE: Yeh bot sirf NAKLI (paper) paise se trade karta hai. Koi bot profit ki guarantee nahi deta.
 """
 
+import os
 import sys
 import time
 from datetime import datetime
@@ -18,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 import db
+import notify
 
 # ------------------------- CONFIG -------------------------
 COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT",
@@ -42,11 +44,18 @@ MAX_DRAWDOWN = 0.10       # e.g. 0.10 = account peak se 10% gire to naye BUY ban
 BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
+SUMMARY_HOUR = 21         # roz is ghante (Pakistan time) ke baad Slack pe din ka khulasa
 # ----------------------------------------------------------
 
 # Pehla URL Pakistan se chalta hai. GitHub ke servers (USA) pe api.binance.com
 # block hai, is liye wahan data-api.binance.vision (Binance ka public data) use hota hai.
 BINANCE_HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"]
+
+EVENTS = []   # paper trades jo is round mein hue, Slack pe ek saath jayenge
+
+
+def fmt_price(p):
+    return f"${p:,.0f}" if p >= 1000 else f"${p:,.2f}" if p >= 1 else f"${p:,.4f}"
 
 
 def config():
@@ -206,6 +215,9 @@ class CoinAccount:
         self.usdt -= invest
         self.record(t, "BUY", price, invest, self.coin, fee, reason="MA cross")
         self.save_state(commit)
+        if self.mode == "paper":
+            EVENTS.append(f":large_green_circle: *BUY {self.name}* @ {fmt_price(price)} · ${invest:,.2f} lagaye · "
+                          f"stop {fmt_price(self.stop_price)} · target {fmt_price(self.target_price)}")
         log(t, f"{self.name:<4} BUY  @ {price:,.4f}  ({invest:.2f} USDT lagaye, "
                f"stop {self.stop_price:,.4f}, target {self.target_price:,.4f})")
 
@@ -224,6 +236,10 @@ class CoinAccount:
         self.entry, self.entry_usdt = None, None
         self.stop_price, self.target_price = None, None
         self.save_state(commit)
+        if self.mode == "paper":
+            icon = ":moneybag:" if pnl > 0 else ":small_red_triangle_down:"
+            EVENTS.append(f"{icon} *SELL {self.name}* @ {fmt_price(price)} ({reason}) · "
+                          f"P/L *{pnl:+.2f} $* ({pnl_pct:+.2f}%)")
         log(t, f"{self.name:<4} SELL @ {price:,.4f}  ({reason})  P/L: {pnl:+.2f} USDT ({pnl_pct:+.2f}%)")
 
     def check_exit(self, price, t, commit=True):
@@ -285,10 +301,49 @@ def tick(api, conn, accounts, quiet=False):
         raise RuntimeError("Kisi bhi coin ka data nahi mila")
     save_snapshots(conn, "paper", accounts, now)
     conn.commit()
+    notify_after_tick(conn, accounts, now, peak)
     if new_candle or not quiet:
         prices = " | ".join(f"{a.name} {a.last_price:,.2f}" for a in accounts if a.last_price)
         log(now, f"{prices} || Total {sum(a.value() for a in accounts):.2f} USDT")
     return new_candle
+
+
+def notify_after_tick(conn, accounts, now, peak):
+    """Slack: is round ke trades, kill switch, aur roz raat ka khulasa."""
+    total = sum(a.value() for a in accounts)
+    start = sum(a.start_balance for a in accounts)
+    msgs = list(EVENTS)
+    EVENTS.clear()
+
+    halted = kill_switch(total, peak)
+    if halted and db.get_meta(conn, "halted") != "1":
+        msgs.append(f":octagonal_sign: *Kill switch ON.* Account ${total:,.2f} apne peak ${peak:,.2f} se "
+                    f"{MAX_DRAWDOWN:.0%} se zyada gira. Naye buy band. Dobara shuru: Actions se `reset`.")
+    db.set_meta(conn, "halted", "1" if halted else "0")
+
+    if msgs:
+        msgs.append(f"Account: *${total:,.2f}* ({(total / start - 1) * 100:+.2f}%)")
+        notify.send("\n".join(msgs))
+
+    today = now.strftime("%Y-%m-%d")
+    if now.hour >= SUMMARY_HOUR and db.get_meta(conn, "summary_date") != today:
+        t = conn.execute(
+            """SELECT SUM(side = 'BUY') AS buys, SUM(side = 'SELL') AS sells,
+                      COALESCE(SUM(CASE WHEN side = 'SELL' THEN pnl_usdt END), 0) AS pnl
+               FROM trades WHERE mode = 'paper' AND substr(time, 1, 10) = ?""", (today,)).fetchone()
+        holding = [a.name for a in accounts if a.coin > 0]
+        best = max(accounts, key=lambda a: a.value() - a.start_balance)
+        worst = min(accounts, key=lambda a: a.value() - a.start_balance)
+        text = "\n".join([
+            f":bar_chart: *Aaj ka khulasa, {today}*",
+            f"Account: *${total:,.2f}* (shuru ${start:,.0f} se {(total / start - 1) * 100:+.2f}%)",
+            f"Aaj: {t['buys'] or 0} buy, {t['sells'] or 0} sell, band trades ka P/L {t['pnl']:+.2f} $",
+            f"Hold mein: {', '.join(holding) if holding else 'koi nahi (sab wait)'}",
+            f"Sabse acha: {best.name} {best.value() - best.start_balance:+.2f} $ · "
+            f"sabse kamzor: {worst.name} {worst.value() - worst.start_balance:+.2f} $",
+        ] + ([":octagonal_sign: Kill switch ON hai."] if halted else []))
+        if notify.send(text) or not os.environ.get("SLACK_WEBHOOK_URL"):
+            db.set_meta(conn, "summary_date", today)
 
 
 def run_tick():
