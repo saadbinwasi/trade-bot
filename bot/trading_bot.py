@@ -20,11 +20,12 @@ import pandas as pd
 import db
 
 # ------------------------- CONFIG -------------------------
-COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"]
+COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT",
+         "ADA/USDT", "LINK/USDT", "AVAX/USDT", "LTC/USDT", "TRX/USDT"]  # DOGE screening mein fail (-19.9%), TRX uski jagah
 TIMEFRAME = "4h"          # 15m, 1h, 4h, 1d
 FAST_MA = 9
 SLOW_MA = 21
-BALANCE_PER_COIN = 100.0  # har coin ko itne nakli USDT (5 coins = 500 total)
+BALANCE_PER_COIN = 100.0  # har coin ko itne nakli USDT (10 coins = 1000 total)
 FEE = 0.001               # 0.1% har trade pe
 TREND_FILTER = True       # True: coin EMA(200) se neeche ho to BUY mat karo (girta market)
 TREND_MA = 200
