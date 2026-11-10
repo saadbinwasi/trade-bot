@@ -6,7 +6,7 @@ A multi-coin crypto **paper-trading** bot with backtesting, walk-forward strateg
 
 ## What it does
 
-- Trades **BTC, ETH, SOL, BNB, XRP** with a virtual 100 USDT each (500 total)
+- Trades **BTC, ETH, SOL, BNB, XRP, ADA, LINK, AVAX, LTC, TRX** with a virtual 100 USDT each (1,000 total). New coins are screened with `bot/screen_coins.py` first, using a rule fixed before the run (DOGE failed at −19.9% and was replaced by TRX)
 - Strategy: **moving-average crossover** (fast 9 / slow 21) on 4h candles, with an optional **EMA-200 trend filter** (no new buys in a downtrend), 2% stop-loss and 4% take-profit
 - **Risk management:** volatility-based **ATR stop-loss** with a 2R target, **position sizing** (max 0.5% of the account at risk per trade) and a **kill switch** that blocks new buys after a 10% drawdown from peak
 - Simulates a realistic **0.1% trading fee** on every buy and sell

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade board: paper trading bot</title>
-<meta name="description" content="Ek paper trading bot ka live board: account value, paanch coins, market rates aur har trade ka hisaab.">
+<meta name="description" content="Ek paper trading bot ka live board: account value, das coins, market rates aur har trade ka hisaab.">
 <link rel="preload" href="fonts/chivo-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/chivo-mono-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 2/3, seed paper-trading-crypto-bot-dashboard-0eb8·5080dc11·2026-11-10·r0) · redesign: full
- * nav: a top bar, the wordmark and a two-cell mode set · signature: the coin board, five coins as departure rows on the ink band · states: loading, empty, error, full · wayfind: platform
+ * nav: a top bar, the wordmark and a two-cell mode set · signature: the coin board, every coin as a departure row on the ink band · states: loading, empty, error, full · wayfind: platform
  * axes: light/mono/cool · posture: committed · contrast: pass · data: the bot's own · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: P, a dashboard argues little; the board leads with stop and target beside each price so the risk is read before the profit */
 /* Hallmark · dropped https://cdn.jsdelivr.net/npm/chart.js · data-viz asks for inline SVG drawn for the data, and the CDN chart failed to load on the old board */
@@ -243,7 +243,7 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
       <details class="how">
         <summary>Yeh bot kaise kaam karta hai</summary>
         <ol>
-          <li>Har ghante GitHub Actions bot ko jagata hai. Bot Binance se paanch coins ki 4 ghante wali candles leta hai.</li>
+          <li>Har ghante GitHub Actions bot ko jagata hai. Bot Binance se das coins ki 4 ghante wali candles leta hai.</li>
           <li>Pehle hifazat: price stop tak gira ya target tak pahuncha, to bot coin bech deta hai.</li>
           <li>Phir signal: tez average (9) dheeme average (21) ko neeche se upar kaate aur coin girte trend mein na ho, to buy. Ulta kaate to sell.</li>
           <li>Bot itna hi lagata hai ke stop lagne pe account ka sirf 0.5% jaye.</li>
@@ -452,7 +452,7 @@ async function load() {
   $("accountBox").setAttribute("aria-busy", "false");
 
   $("coins").innerHTML = d.coins.length ? d.coins.map(boardRow).join("")
-    : empty(6, "Bot abhi tak nahi chala", "Pehla round chalte hi yahan paanch coins aayenge.");
+    : empty(6, "Bot abhi tak nahi chala", "Pehla round chalte hi yahan bot ke saare coins aayenge.");
 
   $("daily").innerHTML = d.daily.length ? d.daily.map(r => `
     <tr><td>${esc(r.day)}</td><td data-label="Lagaye">${money(r.invested)}</td>
