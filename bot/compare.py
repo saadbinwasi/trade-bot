@@ -186,3 +186,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    print("\n\nAb scalp lab chal raha hai...")
+    import scalp_lab
+    scalp_lab.main()
