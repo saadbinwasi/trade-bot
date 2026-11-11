@@ -9,7 +9,7 @@ import pandas as pd
 import trading_bot as spot
 
 FEE = 0.001
-DAYS = 90
+DAYS = 365
 
 
 def rsi(close, n=14):
@@ -90,8 +90,6 @@ def main():
     tests = [
         ("Abhi wali: 4h MA + trend", "4h", ma_cross),
         ("1h MA cross + trend", "1h", ma_cross),
-        ("15m MA cross + trend", "15m", ma_cross),
-        ("Din ki chhalaang: 24h +2% pe buy, +1%/-1%", "1h", momentum(24)),
         ("Girawat pe buy (RSI<30), +1.5%/-2%", "1h", dip),
         ("Girawat pe buy + trend filter", "1h", dip_trend),
     ]
