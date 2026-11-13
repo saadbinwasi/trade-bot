@@ -16,6 +16,23 @@ HDR = {"User-Agent": "Mozilla/5.0"}
 
 
 def load(sym):
+    try:  # pehle psxdata library (dps.psx.com.pk ka historical page parhti hai)
+        import subprocess, sys
+        try:
+            import psxdata
+        except ImportError:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "psxdata"])
+            import psxdata
+        df = psxdata.stocks(sym, start="2021-01-01")
+        df = df.reset_index()
+        df.columns = [str(c).lower() for c in df.columns]
+        tcol = next(c for c in df.columns if "date" in c or "time" in c)
+        df = df.rename(columns={tcol: "time"})
+        df["time"] = pd.to_datetime(df["time"])
+        return df.sort_values("time").reset_index(drop=True)[["time", "open", "high", "low", "close"]].astype(
+            {"open": float, "high": float, "low": float, "close": float})
+    except Exception as e:
+        print(f"    psxdata se nahi mila ({type(e).__name__}: {e}); seedha try kar raha hoon")
     r = requests.get(f"https://dps.psx.com.pk/timeseries/eod/{sym}", headers=HDR, timeout=30)
     r.raise_for_status()
     rows = r.json()["data"]
