@@ -45,6 +45,8 @@ BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
 SUMMARY_HOUR = 21         # roz is ghante (Pakistan time) ke baad Slack pe din ka khulasa
+CLOUDFLARE_GAP_HOURS = 2  # Cloudflare ka tick itne ghante na aaye to Slack pe alert
+TICK_SOURCE = os.environ.get("TICK_SOURCE", "manual")  # cloudflare | github-schedule | manual
 # ----------------------------------------------------------
 
 # Pehla URL Pakistan se chalta hai. GitHub ke servers (USA) pe api.binance.com
@@ -314,8 +316,44 @@ def tick(api, conn, accounts, quiet=False):
     return new_candle
 
 
+def track_source(conn, now):
+    """Hisaab rakho ke tick kis ne chalaya, aur Cloudflare chup ho jaye to Slack pe alert do."""
+    today, stamp = now.strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d %H:%M")
+    if TICK_SOURCE == "cloudflare":
+        day, _, n = (db.get_meta(conn, "cloudflare_ticks") or "|0").partition("|")
+        db.set_meta(conn, "cloudflare_ticks", f"{today}|{int(n) + 1 if day == today else 1}")
+        db.set_meta(conn, "last_cloudflare_tick", stamp)
+        if db.get_meta(conn, "cloudflare_alerted") == "1":
+            notify.send(":white_check_mark: *Cloudflare wapas chal raha hai.* Har ghante ke ticks phir se aa rahe hain.")
+            db.set_meta(conn, "cloudflare_alerted", "0")
+        return
+    last = db.get_meta(conn, "last_cloudflare_tick")
+    if last is None:   # Cloudflare ka pehla tick abhi aaya hi nahi
+        return
+    gap = (now - datetime.strptime(last, "%Y-%m-%d %H:%M")).total_seconds() / 3600
+    if gap > CLOUDFLARE_GAP_HOURS and db.get_meta(conn, "cloudflare_alerted") != "1":
+        if notify.send(f":rotating_light: *Cloudflare ne tick miss kiya!* Aakhri Cloudflare tick {last} (PKT) "
+                       f"pe aaya tha, {gap:.0f} ghante pehle. Yeh tick `{TICK_SOURCE}` se chala. "
+                       "Cloudflare dashboard > trade-bot-cron > Logs dekho."):
+            db.set_meta(conn, "cloudflare_alerted", "1")
+
+
+def cloudflare_header(conn, now):
+    """Khulase ke upar wali line: aaj Cloudflare se kitne ticks aaye."""
+    last = db.get_meta(conn, "last_cloudflare_tick")
+    if last is None:
+        return ":grey_question: *Cloudflare se abhi koi tick nahi aaya*"
+    today = now.strftime("%Y-%m-%d")
+    day, _, n = (db.get_meta(conn, "cloudflare_ticks") or "|0").partition("|")
+    got = int(n) if day == today else 0
+    expected = now.hour + (1 if now.minute >= 12 else 0)   # Cloudflare har ghante minute 12 pe
+    icon = ":cloud:" if got >= expected - 1 else ":warning:"
+    return f"{icon} *Cloudflare se chal raha hai* · aaj {got}/{expected} ticks · aakhri {last[11:]} PKT"
+
+
 def notify_after_tick(conn, accounts, now, peak):
     """Slack: is round ke trades, kill switch, aur roz raat ka khulasa."""
+    track_source(conn, now)
     total = sum(a.value() for a in accounts)
     start = sum(a.start_balance for a in accounts)
     msgs = list(EVENTS)
@@ -341,6 +379,7 @@ def notify_after_tick(conn, accounts, now, peak):
         best = max(accounts, key=lambda a: a.value() - a.start_balance)
         worst = min(accounts, key=lambda a: a.value() - a.start_balance)
         text = "\n".join([
+            cloudflare_header(conn, now),
             f":bar_chart: *Aaj ka khulasa, {today}*",
             f"Account: *${total:,.2f}* (shuru ${start:,.0f} se {(total / start - 1) * 100:+.2f}%)",
             f"Aaj: {t['buys'] or 0} buy, {t['sells'] or 0} sell, band trades ka P/L {t['pnl']:+.2f} $",

@@ -2,7 +2,7 @@ name: Trading Bot
 
 on:
   schedule:
-    - cron: "12 * * * *"          # har ghante (minute 7 pe), UTC
+    - cron: "12 * * * *"          # har ghante (minute 12 pe), UTC. GitHub der kar deta hai, asal hourly tick Cloudflare se aata hai
   workflow_dispatch:             # Actions tab se haath se bhi chala sakte ho
     inputs:
       command:
@@ -11,6 +11,11 @@ on:
         default: tick
         type: choice
         options: [tick, backtest, reset, compare, screen, slack-test]
+      source:
+        description: "Kis ne chalaya (Cloudflare khud 'cloudflare' bhejta hai)"
+        required: false
+        default: manual
+        type: string
 
 permissions:
   contents: write
@@ -24,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      TICK_SOURCE: ${{ github.event_name == 'schedule' && 'github-schedule' || github.event.inputs.source || 'manual' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
