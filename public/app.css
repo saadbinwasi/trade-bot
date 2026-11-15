@@ -221,3 +221,9 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
 /* dark theme: coin board 'Wait' plate readable (band ab dark hai, text light) */
 .band .state { border-color: var(--color-ink-rule); }
 .band .state.wait { color: var(--color-ink); }
+
+/* dark theme: coin board secondary text readable (band dark hai, rule-color bohat dim tha) */
+.band .hint { color: var(--color-ink-2); }
+.board th { color: var(--color-ink-2); }
+.board .small { color: var(--color-ink-2); }
+.signal b { color: var(--color-ink); }
