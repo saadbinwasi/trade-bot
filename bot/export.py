@@ -65,6 +65,7 @@ def build_summary(conn, mode):
         series = [series[int(i * step)] for i in range(400)] + [series[-1]]
 
     recent = q("SELECT * FROM trades WHERE mode = ? ORDER BY id DESC LIMIT 30", mode)
+    learnings = build_learnings(conn, mode)
     totals = conn.execute(
         """SELECT COALESCE(SUM(fee), 0) AS fees, SUM(side='SELL' AND pnl_usdt > 0) AS wins,
                   SUM(side='SELL') AS sells FROM trades WHERE mode = ?""", (mode,)).fetchone()
@@ -97,7 +98,37 @@ def build_summary(conn, mode):
         "kill_switch_at": MAX_DRAWDOWN * 100 if MAX_DRAWDOWN else None,
         "win_rate": (totals["wins"] / totals["sells"] * 100) if totals["sells"] else None,
         "today": today_row, "daily": daily, "values": values, "series": series, "recent": recent,
+        "learnings": learnings,
     }
+
+
+def build_learnings(conn, mode):
+    """Asli trades se khud bane plain-English sabak (video wala 'learnings', imaandaar version)."""
+    rows = conn.execute(
+        """SELECT symbol,
+                  SUM(side='SELL') AS n,
+                  SUM(side='SELL' AND pnl_usdt > 0) AS wins,
+                  COALESCE(SUM(CASE WHEN side='SELL' THEN pnl_usdt END), 0) AS pnl,
+                  SUM(side='SELL' AND reason='stop-loss') AS stops
+           FROM trades WHERE mode = ? GROUP BY symbol HAVING n > 0""", (mode,)).fetchall()
+    out = []
+    total_closed = sum(r["n"] for r in rows)
+    if not total_closed:
+        return ["Abhi tak koi trade band nahi hui. Jaise jaise bot trade karega, yahan khud sabak bante jayenge."]
+    allwins = sum(r["wins"] for r in rows)
+    out.append(f"Ab tak {total_closed} trade band hui, {allwins} jeeti ({allwins / total_closed * 100:.0f}% win). "
+               "Niche har coin ka asli record:")
+    for r in sorted(rows, key=lambda r: r["pnl"]):
+        name = r["symbol"].split("/")[0]
+        wr = r["wins"] / r["n"] * 100
+        verdict = "faida de raha" if r["pnl"] > 0 else "nuksan mein" if r["pnl"] < 0 else "barabar"
+        note = ""
+        if r["n"] >= 4 and wr < 35:
+            note = " — is coin pe signal aksar haar raha, ehtiyat."
+        elif r["n"] >= 4 and wr >= 60:
+            note = " — is coin pe signal accha chal raha."
+        out.append(f"{name}: {r['n']} trade, {wr:.0f}% jeet, P/L {r['pnl']:+.2f}$ ({verdict}){note}")
+    return out
 
 
 def main():

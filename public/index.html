@@ -103,6 +103,11 @@
     </table>
   </section>
 
+  <section class="full" aria-labelledby="h-learn">
+    <div class="section-head"><h2 id="h-learn">Seekh (bot ka asli record)</h2></div>
+    <ul id="learnings" class="learnings"><li><span class="skel"></span></li></ul>
+  </section>
+
   <section class="full" aria-labelledby="h-trades">
     <div class="section-head"><h2 id="h-trades">Aakhri trades</h2></div>
     <table class="tbl stack">
@@ -316,6 +321,9 @@ async function load() {
     <td data-label="Profit ya loss" class="${dir(r.profit)}">${money(r.profit, true)}</td><td data-label="Fees">${money(r.fees)}</td>
     <td data-label="Trades">${r.buys}</td><td data-label="Jeete aur haare">${r.wins} aur ${r.losses}</td></tr>`).join("")
     : empty(6, "Abhi koi trade nahi hui", "Jis din bot buy ya sell karega, us din ka hisaab yahan aayega.");
+
+  $("learnings").innerHTML = (d.learnings && d.learnings.length ? d.learnings : ["Abhi koi record nahi."])
+    .map(s => `<li>${esc(s)}</li>`).join("");
 
   $("recent").innerHTML = d.recent.length ? d.recent.map(r => `
     <tr><td>${esc(r.time.slice(0, 16))}</td><td data-label="Coin" class="name">${esc(r.symbol.split("/")[0])}</td>
