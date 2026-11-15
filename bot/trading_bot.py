@@ -343,6 +343,7 @@ def tick(api, conn, accounts, quiet=False):
         print(f"ML train skip (bot normal chal raha hai): {e}")
     candles_needed = max(SLOW_MA, ATR_PERIOD, TREND_MA * 3 if TREND_FILTER else 0) + 5
     new_candle = False
+    ml_board = {}
     peak_row = conn.execute("SELECT MAX(value) FROM snapshots WHERE mode = 'paper' AND symbol = ?",
                             (db.TOTAL,)).fetchone()[0]
     peak = max(peak_row or 0, sum(a.start_balance for a in accounts))
@@ -353,6 +354,8 @@ def tick(api, conn, accounts, quiet=False):
             print(f"{a.name}: {e}")
             continue
         closed = df.iloc[-2]          # last COMPLETE candle
+        if "ml_prob" in df.columns and closed.get("ml_prob") == closed.get("ml_prob"):
+            ml_board[a.symbol] = round(float(closed["ml_prob"]), 3)
         a.last_price = df["close"].iloc[-1]
         # Signal kitna door hai (dashboard ke liye): band candle ke hisaab se
         a.ma_gap = round((closed["fast"] / closed["slow"] - 1) * 100, 2) if closed["slow"] == closed["slow"] else None
@@ -369,6 +372,9 @@ def tick(api, conn, accounts, quiet=False):
         a.save_state()
     if not any(a.last_price for a in accounts):
         raise RuntimeError("Kisi bhi coin ka data nahi mila")
+    if ml_board:
+        import json as _json
+        db.set_meta(conn, "ml_board", _json.dumps(ml_board))
     save_snapshots(conn, "paper", accounts, now)
     conn.commit()
     notify_after_tick(conn, accounts, now, peak)

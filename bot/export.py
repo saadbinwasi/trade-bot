@@ -9,7 +9,7 @@ import json
 import os
 
 import db
-from trading_bot import MAX_DRAWDOWN, config, kill_switch, now_local
+from trading_bot import MAX_DRAWDOWN, ML_PROB_BUY, USE_ML, config, kill_switch, now_local
 
 OUT_DIR = os.path.join(db.ROOT, "public", "data")
 
@@ -66,6 +66,7 @@ def build_summary(conn, mode):
 
     recent = q("SELECT * FROM trades WHERE mode = ? ORDER BY id DESC LIMIT 30", mode)
     learnings = build_learnings(conn, mode)
+    decisions = build_decisions(conn, coins) if mode == "paper" else []
     totals = conn.execute(
         """SELECT COALESCE(SUM(fee), 0) AS fees, SUM(side='SELL' AND pnl_usdt > 0) AS wins,
                   SUM(side='SELL') AS sells FROM trades WHERE mode = ?""", (mode,)).fetchone()
@@ -98,8 +99,33 @@ def build_summary(conn, mode):
         "kill_switch_at": MAX_DRAWDOWN * 100 if MAX_DRAWDOWN else None,
         "win_rate": (totals["wins"] / totals["sells"] * 100) if totals["sells"] else None,
         "today": today_row, "daily": daily, "values": values, "series": series, "recent": recent,
-        "learnings": learnings,
+        "learnings": learnings, "decisions": decisions,
     }
+
+
+def build_decisions(conn, coins):
+    """Har coin ka abhi ka faisla, plain English mein (asli state + ML probability se)."""
+    import json
+    try:
+        board = json.loads(db.get_meta(conn, "ml_board") or "{}")
+    except Exception:
+        board = {}
+    out = []
+    for c in coins:
+        prob = board.get(c["symbol"])
+        ai = f"AI {round(prob * 100)}%" if prob is not None else "AI off"
+        if c["in_position"]:
+            action, why = "HOLD", f"position khuli — stop {c['stop']:.4g}, target {c['target']:.4g} pe nazar"
+        elif c["trend_gap"] is not None and c["trend_gap"] < 0:
+            action, why = "WAIT", f"trend se {abs(c['trend_gap']):.1f}% neeche (girta market) — BUY band"
+        elif USE_ML and prob is not None and prob < ML_PROB_BUY:
+            action, why = "SKIP", f"trend upar, par {ai} yaqeen ({round(ML_PROB_BUY*100)}% chahiye) — AI ne skip kiya"
+        else:
+            cross = "MA cross ban gaya" if (c["ma_gap"] or 0) > 0 else "MA cross ka intezar"
+            action, why = "READY", f"trend upar, {ai} haan — {cross}"
+        out.append({"coin": c["coin"], "action": action, "why": why,
+                    "ml_prob": round(prob * 100) if prob is not None else None})
+    return out
 
 
 def build_learnings(conn, mode):

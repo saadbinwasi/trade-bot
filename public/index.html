@@ -69,6 +69,13 @@
   </div>
 </section>
 
+<div class="container" id="decisionWrap" hidden>
+  <section class="full termwrap" aria-labelledby="h-decide">
+    <div class="section-head"><h2 id="h-decide">Bot ka faisla abhi</h2><span class="meta">har coin pe bot kya dekh raha hai</span></div>
+    <ul id="decisions" class="term"></ul>
+  </section>
+</div>
+
 <div class="container">
   <div class="two">
     <section aria-labelledby="h-market">
@@ -324,6 +331,16 @@ async function load() {
 
   $("learnings").innerHTML = (d.learnings && d.learnings.length ? d.learnings : ["Abhi koi record nahi."])
     .map(s => `<li>${esc(s)}</li>`).join("");
+
+  const dec = d.decisions || [];
+  $("decisionWrap").hidden = dec.length === 0;
+  if (dec.length) $("decisions").innerHTML = dec.map(x => `
+    <li class="term-row act-${x.action.toLowerCase()}">
+      <span class="term-coin">${esc(x.coin)}</span>
+      <span class="term-act">${esc(x.action)}</span>
+      <span class="term-why">${esc(x.why)}</span>
+      ${x.ml_prob != null ? `<span class="term-prob">${x.ml_prob}%</span>` : ""}
+    </li>`).join("");
 
   $("recent").innerHTML = d.recent.length ? d.recent.map(r => `
     <tr><td>${esc(r.time.slice(0, 16))}</td><td data-label="Coin" class="name">${esc(r.symbol.split("/")[0])}</td>
