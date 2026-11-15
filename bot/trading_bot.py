@@ -41,6 +41,12 @@ ATR_STOP_MULT = 2.0       # atr mode: stop = buy price - 2 x ATR
 REWARD_RISK = 2.0         # atr mode: target = stop jitna faasla x 2 (upar)
 RISK_PER_TRADE = 0.005    # e.g. 0.01 = har trade mein total account ka max 1% khatre mein. None = poora coin balance
 MAX_DRAWDOWN = 0.10       # e.g. 0.10 = account peak se 10% gire to naye BUY band (kill switch). None = off
+
+# --- ML filter (data se seekhne wala dimaag) ---
+USE_ML = True             # True: MA cross + trend ke saath ML model bhi haan kahe tabhi BUY (haare setup skip)
+ML_PROB_BUY = 0.55        # model ko kam se kam itna yaqeen ho ke price upar jayega
+ML_RETRAIN_DAYS = 7       # har itne din baad model dobara train (live bot ke andar)
+ML_TRAIN_CANDLES = 3000   # model ko train karne ko itni history
 BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
@@ -65,7 +71,8 @@ def config():
             "stop_mode": STOP_MODE, "stop_loss": STOP_LOSS, "take_profit": TAKE_PROFIT,
             "atr_stop_mult": ATR_STOP_MULT, "reward_risk": REWARD_RISK,
             "risk_per_trade": RISK_PER_TRADE, "max_drawdown": MAX_DRAWDOWN,
-            "trend_filter": TREND_FILTER, "balance_per_coin": BALANCE_PER_COIN}
+            "trend_filter": TREND_FILTER, "balance_per_coin": BALANCE_PER_COIN,
+            "use_ml": USE_ML, "ml_prob_buy": ML_PROB_BUY}
 
 
 def now_local():
@@ -117,7 +124,9 @@ def fetch_candles(api, symbol, limit, timeframe=None):
     return df.reset_index(drop=True)
 
 
-def add_signals(df):
+def add_signals(df, ml_model=None, ml_prob=None):
+    """ml_model ya ml_prob diya ho to BUY sirf tab jab model ko bhi upar jaane ka yaqeen ho.
+    ml_prob: pehle se nikali hui probability series (backtest walk-forward ke liye)."""
     df = df.copy()
     df["fast"] = df["close"].rolling(FAST_MA).mean()
     df["slow"] = df["close"].rolling(SLOW_MA).mean()
@@ -134,6 +143,16 @@ def add_signals(df):
     if TREND_FILTER:
         df["trend"] = df["close"].ewm(span=TREND_MA, adjust=False).mean()
         df.loc[(df["signal"] == 1) & (df["close"] < df["trend"]), "signal"] = 0
+    # ML filter: BUY sirf tab jab model bhi haan kahe (probability pata ho AUR threshold se kam ho to rok do)
+    if USE_ML and (ml_model is not None or ml_prob is not None):
+        try:
+            import ml_model as mlm
+            prob = ml_prob if ml_prob is not None else mlm.prob_series(df, ml_model)
+            df["ml_prob"] = prob
+            block = (df["signal"] == 1) & prob.notna() & (prob < ML_PROB_BUY)
+            df.loc[block, "signal"] = 0
+        except Exception as e:
+            print(f"ML filter skip (MA chal raha hai): {e}")
     return df
 
 
@@ -276,9 +295,52 @@ def save_snapshots(conn, mode, accounts, t):
         "INSERT INTO snapshots (mode, time, price, value, symbol) VALUES (?, ?, ?, ?, ?)", rows)
 
 
+def ensure_models(conn, api, now):
+    """Har ML_RETRAIN_DAYS baad model dobara train karke DB mein save (live bot ke andar).
+    Koi masla ho to purane model (ya koi nahi) ke saath chalta rahta hai."""
+    if not USE_ML:
+        return
+    import ml_model as mlm
+    last = db.get_meta(conn, "ml_trained_date")
+    if last:
+        try:
+            if (now.date() - datetime.strptime(last, "%Y-%m-%d").date()).days < ML_RETRAIN_DAYS:
+                return
+        except Exception:
+            pass
+    print("ML model dobara train ho raha hai...")
+    trained = 0
+    for sym in COINS:
+        try:
+            df = fetch_candles(api, sym, ML_TRAIN_CANDLES)
+            model = mlm.train(df)
+            if model:
+                db.set_meta(conn, f"ml:{sym}", mlm.dumps(model)); trained += 1
+        except Exception as e:
+            print(f"  {sym} ML train fail: {e}")
+    if trained:
+        db.set_meta(conn, "ml_trained_date", now.strftime("%Y-%m-%d"))
+    conn.commit()
+    print(f"ML model train ho gaya ({trained}/{len(COINS)} coins)")
+
+
+def load_model(conn, symbol):
+    if not USE_ML:
+        return None
+    try:
+        import ml_model as mlm
+        return mlm.loads(db.get_meta(conn, f"ml:{symbol}"))
+    except Exception:
+        return None
+
+
 def tick(api, conn, accounts, quiet=False):
     """Ek round. Return: True agar koi nayi candle band hui thi."""
     now = now_local()
+    try:
+        ensure_models(conn, api, now)
+    except Exception as e:
+        print(f"ML train skip (bot normal chal raha hai): {e}")
     candles_needed = max(SLOW_MA, ATR_PERIOD, TREND_MA * 3 if TREND_FILTER else 0) + 5
     new_candle = False
     peak_row = conn.execute("SELECT MAX(value) FROM snapshots WHERE mode = 'paper' AND symbol = ?",
@@ -286,7 +348,7 @@ def tick(api, conn, accounts, quiet=False):
     peak = max(peak_row or 0, sum(a.start_balance for a in accounts))
     for a in accounts:
         try:
-            df = add_signals(fetch_candles(api, a.symbol, candles_needed))
+            df = add_signals(fetch_candles(api, a.symbol, candles_needed), ml_model=load_model(conn, a.symbol))
         except Exception as e:
             print(f"{a.name}: {e}")
             continue
@@ -416,9 +478,17 @@ def backtest():
     api, conn = Binance(), db.connect()
     db.reset_mode(conn, "backtest")   # har backtest fresh
     accounts, frames = [], {}
+    ml = None
+    if USE_ML:
+        try:
+            import ml_model as ml
+        except Exception as e:
+            print(f"ML off backtest mein ({e})"); ml = None
     for sym in COINS:
         print(f"{sym} ka data aa raha hai...")
-        frames[sym] = add_signals(fetch_candles(api, sym, BACKTEST_CANDLES)).set_index("time")
+        raw = fetch_candles(api, sym, BACKTEST_CANDLES)
+        prob = ml.walk_forward_prob(raw) if ml else None   # imaandaar: sirf guzre data pe train
+        frames[sym] = add_signals(raw, ml_prob=prob).set_index("time")
         accounts.append(CoinAccount(conn, "backtest", sym))
 
     times = sorted(set.intersection(*(set(f.index) for f in frames.values())))

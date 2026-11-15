@@ -178,6 +178,7 @@ function renderSettings(cf) {
     ["Coins", cf.coins.map(c => c.split("/")[0]).join(", ")],
     ["Candle", cf.timeframe],
     ["Signal", `MA ${cf.fast_ma} aur ${cf.slow_ma} ka cross`],
+    ["AI filter", cf.use_ml ? `On (model ko ${Math.round(cf.ml_prob_buy * 100)}%+ yaqeen ho)` : "Off"],
     ["Trend filter", cf.trend_filter ? "On" : "Off"],
     ["Stop", cf.stop_mode === "atr" ? `${cf.atr_stop_mult} x ATR` : `${cf.stop_loss * 100}%`],
     ["Target", cf.stop_mode === "atr" ? `stop ka ${cf.reward_risk} guna` : `${cf.take_profit * 100}%`],
