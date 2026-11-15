@@ -217,3 +217,7 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
   .term-row { grid-template-columns: 52px 60px 1fr; }
   .term-prob { grid-column: 2 / 4; text-align: right; }
 }
+
+/* dark theme: coin board 'Wait' plate readable (band ab dark hai, text light) */
+.band .state { border-color: var(--color-ink-rule); }
+.band .state.wait { color: var(--color-ink); }
