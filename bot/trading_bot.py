@@ -499,6 +499,7 @@ def backtest():
 
     times = sorted(set.intersection(*(set(f.index) for f in frames.values())))
     peak = max_dd = 0.0
+    curve = []
     for t in times:
         for a in accounts:
             a.last_price = frames[a.symbol].at[t, "close"]
@@ -508,6 +509,7 @@ def backtest():
             total = sum(x.value() for x in accounts)
             a.on_candle(row, row["close"], t, total, kill_switch(total, peak), commit=False)
         total = sum(x.value() for x in accounts)
+        curve.append(total)
         peak = max(peak, total)
         max_dd = max(max_dd, 1 - total / peak)
         save_snapshots(conn, "backtest", accounts, t)
@@ -534,6 +536,16 @@ def backtest():
     end = sum(a.value() for a in accounts)
     print(f"{'TOTAL':<6}{start:>9.2f}{end:>10.2f}{(end / start - 1) * 100:>+9.2f}")
     print(f"Max drawdown (peak se sabse bari girawat): {max_dd * 100:.1f}%")
+    rets = [curve[i] / curve[i - 1] - 1 for i in range(1, len(curve)) if curve[i - 1]]
+    if len(rets) > 10:
+        import math
+        mean = sum(rets) / len(rets)
+        sd = math.sqrt(sum((r - mean) ** 2 for r in rets) / (len(rets) - 1))
+        total_trades = sum(len(a.trades) for a in accounts)
+        if sd:
+            sh = mean / sd * math.sqrt(365 * 6)
+            warn = "  (kam trades, bharosa kam)" if total_trades < 10 else ""
+            print(f"Sharpe (risk ke hisaab se return): {sh:.2f}{warn}")
     print("============================================")
 
 

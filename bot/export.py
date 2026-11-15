@@ -82,12 +82,15 @@ def build_summary(conn, mode):
     value = last_total["value"] if last_total else start
 
     # Max drawdown: account apne peak se sabse zyada kitna gira
+    vals = [v for (v,) in conn.execute(
+        "SELECT value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id", (mode, db.TOTAL))]
     peak, max_dd = start, 0.0
-    for (v,) in conn.execute("SELECT value FROM snapshots WHERE mode = ? AND symbol = ? ORDER BY id",
-                             (mode, db.TOTAL)):
+    for v in vals:
         peak = max(peak, v)
         max_dd = max(max_dd, 1 - v / peak if peak else 0)
+    sharpe = sharpe_ratio(vals, mode)
     return {
+        "sharpe": sharpe, "closed_trades": totals["sells"] or 0,
         "mode": mode, "config": config(), "coins": coins,
         "start_balance": start, "value": value, "total_pnl": value - start,
         "last_update": last_total["time"] if last_total else None,
@@ -101,6 +104,25 @@ def build_summary(conn, mode):
         "today": today_row, "daily": daily, "values": values, "series": series, "recent": recent,
         "learnings": learnings, "decisions": decisions,
     }
+
+
+def sharpe_ratio(values, mode):
+    """Risk ke hisaab se return. Har period ka return le kar, uski raftaar (volatility) se taqseem,
+    phir saal ke hisaab se scale. 1 se upar accha, 2-3 se upar aksar shak wala (ya kam trades)."""
+    import math
+    if len(values) < 10:
+        return None
+    rets = [values[i] / values[i - 1] - 1 for i in range(1, len(values)) if values[i - 1]]
+    rets = [r for r in rets if r == r]
+    if len(rets) < 10:
+        return None
+    mean = sum(rets) / len(rets)
+    var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
+    sd = math.sqrt(var)
+    if sd == 0:
+        return None
+    per_year = 365 * 6 if mode != "paper" else 365 * 24   # backtest = 4h candle, paper = ghanta
+    return round(mean / sd * math.sqrt(per_year), 2)
 
 
 def build_decisions(conn, coins):

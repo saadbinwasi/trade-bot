@@ -42,6 +42,7 @@
           <div class="stat"><dt id="todayLabel">Aaj ka profit</dt><dd id="todayProfit">0</dd><dd class="note" id="todayTrades"></dd></div>
           <div class="stat"><dt>Aaj lagaye</dt><dd id="todayInvested">0</dd><dd class="note" id="todayFees"></dd></div>
           <div class="stat"><dt>Sabse bari girawat</dt><dd id="drawdown">0</dd><dd class="note" id="winrate"></dd></div>
+          <div class="stat"><dt>Sharpe (risk ke hisaab se)</dt><dd id="sharpe">—</dd><dd class="note" id="sharpeNote"></dd></div>
         </dl>
       </section>
 
@@ -318,6 +319,10 @@ async function load() {
   $("todayFees").textContent = `Fees ${money(t.fees || 0)}`;
   $("drawdown").textContent = d.max_drawdown != null ? nf(1).format(d.max_drawdown) + "%" : "0%";
   $("winrate").textContent = d.win_rate != null ? `${Math.round(d.win_rate)}% trades jeete` : "Abhi koi trade band nahi hui";
+  $("sharpe").textContent = d.sharpe != null ? nf(2).format(d.sharpe) : "—";
+  $("sharpeNote").textContent = d.sharpe == null ? "kafi trades ke baad banega"
+    : (d.closed_trades || 0) < 10 ? `sirf ${d.closed_trades || 0} trade — bharosa kam`
+    : d.sharpe >= 1 ? "1 se upar: accha" : "1 se neeche: kamzor";
   $("accountBox").setAttribute("aria-busy", "false");
 
   $("coins").innerHTML = d.coins.length ? d.coins.map(boardRow).join("")
