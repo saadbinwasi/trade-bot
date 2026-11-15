@@ -186,6 +186,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-    print("\n\nAb ML lab chal raha hai...")
-    import ml_lab
-    ml_lab.main()
+    print("\n\nAb timeframe lab chal raha hai...")
+    import tf_lab
+    tf_lab.main()
