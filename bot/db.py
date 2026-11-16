@@ -84,6 +84,8 @@ def connect():
 def reset_mode(conn, mode):
     for table in ("trades", "snapshots", "state"):
         conn.execute(f"DELETE FROM {table} WHERE mode = ?", (mode,))
+    for key in (f"streak:{mode}", f"cooldown:{mode}"):
+        conn.execute("DELETE FROM meta WHERE key = ?", (key,))
     conn.commit()
 
 

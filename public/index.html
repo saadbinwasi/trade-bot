@@ -197,6 +197,7 @@ function renderSettings(cf) {
     ["Target", cf.stop_mode === "atr" ? `stop ka ${cf.reward_risk} guna` : `${cf.take_profit * 100}%`],
     ["Risk per trade", cf.risk_per_trade ? `${cf.risk_per_trade * 100}%` : "poora balance"],
     ["Kill switch", cf.max_drawdown ? `${cf.max_drawdown * 100}% girawat pe` : "Off"],
+    ["Break (cooldown)", cf.cooldown ? `${cf.cooldown} nuksan pe ${cf.cooldown_days} din` : "Off"],
   ];
   $("setting").innerHTML = rows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 }

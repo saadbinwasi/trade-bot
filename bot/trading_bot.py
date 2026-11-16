@@ -47,6 +47,11 @@ USE_ML = True             # True: MA cross + trend ke saath ML model bhi haan ka
 ML_PROB_BUY = 0.55        # model ko kam se kam itna yaqeen ho ke price upar jayega
 ML_RETRAIN_DAYS = 7       # har itne din baad model dobara train (live bot ke andar)
 ML_TRAIN_CANDLES = 3000   # model ko train karne ko itni history
+
+# --- Losing-streak cooldown (bad-streak pe break, revenge-trade se bachao) ---
+USE_COOLDOWN = True       # True: lagataar COOLDOWN_LOSSES nuksan -> COOLDOWN_DAYS din naye BUY band
+COOLDOWN_LOSSES = 3
+COOLDOWN_DAYS = 3
 BACKTEST_CANDLES = 1000
 CHECK_EVERY_SEC = 30      # sirf 'paper' mode ke liye
 TIMEZONE = "Asia/Karachi" # paper trades ka time is zone mein save hota hai
@@ -72,7 +77,8 @@ def config():
             "atr_stop_mult": ATR_STOP_MULT, "reward_risk": REWARD_RISK,
             "risk_per_trade": RISK_PER_TRADE, "max_drawdown": MAX_DRAWDOWN,
             "trend_filter": TREND_FILTER, "balance_per_coin": BALANCE_PER_COIN,
-            "use_ml": USE_ML, "ml_prob_buy": ML_PROB_BUY}
+            "use_ml": USE_ML, "ml_prob_buy": ML_PROB_BUY,
+            "cooldown": COOLDOWN_LOSSES if USE_COOLDOWN else 0, "cooldown_days": COOLDOWN_DAYS}
 
 
 def now_local():
@@ -254,6 +260,16 @@ class CoinAccount:
         pnl_pct = pnl / self.entry_usdt * 100
         self.trades.append(pnl_pct)
         self.record(t, "SELL", price, back, self.coin, fee, pnl, pnl_pct, reason)
+        if USE_COOLDOWN:                     # lagataar nuksan ginte raho; 3 pe break
+            sk, ck = f"streak:{self.mode}", f"cooldown:{self.mode}"
+            if pnl < 0:
+                n = int(db.get_meta(self.conn, sk) or 0) + 1
+                if n >= COOLDOWN_LOSSES:
+                    db.set_meta(self.conn, ck, ts(pd.Timestamp(t) + pd.Timedelta(days=COOLDOWN_DAYS)))
+                    n = 0
+                db.set_meta(self.conn, sk, str(n))
+            else:
+                db.set_meta(self.conn, sk, "0")
         self.usdt += back
         self.coin = 0.0
         self.entry, self.entry_usdt = None, None
@@ -286,6 +302,14 @@ class CoinAccount:
 def kill_switch(total, peak):
     """True = account peak se MAX_DRAWDOWN se zyada gir chuka hai -> naye BUY band."""
     return bool(MAX_DRAWDOWN) and total < peak * (1 - MAX_DRAWDOWN)
+
+
+def in_cooldown(conn, mode, now):
+    """True = pichle kuch nuksan ke baad abhi timeout mein hain -> naye BUY band."""
+    if not USE_COOLDOWN:
+        return False
+    cd = db.get_meta(conn, f"cooldown:{mode}")
+    return bool(cd) and ts(now) < cd   # "YYYY-MM-DD HH:MM:SS" ka string compare = waqt ka compare
 
 
 def save_snapshots(conn, mode, accounts, t):
@@ -365,9 +389,10 @@ def tick(api, conn, accounts, quiet=False):
         if ts(closed["time"]) != a.last_candle:
             a.last_candle = ts(closed["time"])
             total = sum(x.value() for x in accounts)
+            halted = kill_switch(total, peak) or in_cooldown(conn, "paper", now)
             if kill_switch(total, peak):
                 print(f"KILL SWITCH: account {total:.2f} peak {peak:.2f} se {MAX_DRAWDOWN:.0%} se zyada neeche. Naye BUY band.")
-            a.on_candle(closed, a.last_price, now, total, kill_switch(total, peak))
+            a.on_candle(closed, a.last_price, now, total, halted)
             new_candle = True
         a.save_state()
     if not any(a.last_price for a in accounts):
@@ -507,7 +532,7 @@ def backtest():
             row = frames[a.symbol].loc[t]
             a.check_exit(row["close"], t, commit=False)
             total = sum(x.value() for x in accounts)
-            a.on_candle(row, row["close"], t, total, kill_switch(total, peak), commit=False)
+            a.on_candle(row, row["close"], t, total, kill_switch(total, peak) or in_cooldown(conn, "backtest", t), commit=False)
         total = sum(x.value() for x in accounts)
         curve.append(total)
         peak = max(peak, total)
