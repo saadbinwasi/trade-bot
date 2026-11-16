@@ -186,6 +186,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-    print("\n\nAb US stocks lab chal raha hai...")
-    import us_stocks_lab
-    us_stocks_lab.main()
+    print("\n\nAb ML lab chal raha hai...")
+    import ml_lab
+    ml_lab.main()
